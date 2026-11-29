@@ -41,7 +41,7 @@ export default function SignInForm() {
     <form className="auth-card" data-auth="signin" onSubmit={submit}>
       <h1>Welcome back</h1>
       <p>Sign in to manage your website.</p>
-      <div className="field"><label htmlFor="email">Email</label><input id="email" name="email" type="email" placeholder="you@business.com" required autoComplete="email" /></div>
+      <div className="field"><label htmlFor="email">Email or username</label><input id="email" name="email" type="text" placeholder="you@business.com" required autoComplete="username" autoCapitalize="none" spellCheck={false} /></div>
       <div className="field"><label htmlFor="password">Password</label><PasswordField id="password" name="password" placeholder="••••••••" required autoComplete="current-password" /></div>
       <div className="row-between"><label><input type="checkbox" id="remember" name="remember" defaultChecked /> Remember me</label></div>
       <button className="btn btn-dark btn-block" type="submit" disabled={busy}>Sign in</button>

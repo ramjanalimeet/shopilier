@@ -40,6 +40,7 @@ export const start = () => {
       db.users = users.map((u) => ({
         id: u.id, name: u.name, business: u.business || u.name, email: u.email, phone: "", plan: db.plans[u.plan] ? u.plan : "starter",
         billing: u.billing === "yearly" ? "yearly" : "monthly", status: (before.get(u.id) || {}).status || "active", joined: u.joined, template: u.template || "",
+        username: u.username || "", addedBy: u.addedBy || "", freeUntil: u.freeUntil || "",
         site: "", products: null, published: null,
       }));
       countUses(); persist(); if (rerender) go();
@@ -68,7 +69,13 @@ export const start = () => {
   const planName = (id) => (db.plans[id] || { name: id }).name;
   // Custom Website is paid once, so it isn't part of the monthly income
   const oneTime = (id) => !!db.plans[id]?.oneTime;
-  const monthly = (u) => u.status === "active" && !oneTime(u.plan) ? (db.plans[u.plan]?.price || 0) : 0;
+  // Free months given from Users (Add user or Edit details): the plan costs nothing until freeUntil
+  const isFree = (u) => !!u.freeUntil && new Date(u.freeUntil).getTime() > Date.now();
+  const FREE_OPTIONS = [[0, "No free time — pays from today"], [1, "1 month free, then paid"], [2, "2 months free, then paid"], [3, "3 months free, then paid"],
+    [6, "6 months free, then paid"], [12, "1 year free, then paid"], [-1, "Free for life — never pays"]];
+  const lifetime = (u) => !!u.freeUntil && new Date(u.freeUntil).getUTCFullYear() >= 9999;
+  const freeText = (u) => lifetime(u) ? "free for life" : `free until ${day(u.freeUntil)}`;
+  const monthly = (u) => u.status === "active" && !oneTime(u.plan) && !isFree(u) ? (db.plans[u.plan]?.price || 0) : 0;
   const priceText = (p) => (p.oneTime ? `${taka(p.price)} once` : p.price ? `${taka(p.price)}/mo` : "free");
   const mrr = () => db.users.reduce((s, u) => s + monthly(u), 0);
   const userById = (id) => db.users.find((u) => u.id === id);
@@ -254,6 +261,126 @@ export const start = () => {
       ${body}
       <div class="ix-foot">${icon("info")}<span>When someone pays, mark them <b>Paid · customer</b>, then put their account on <b>Custom Website</b> in <b>Users → Edit details</b>. Their website design is then locked in their dashboard (protected by the developer).</span></div>`;
   };
+  // ---------- Add user (Users page): an account made here, who signs in with their email or username ----------
+  const signinUrl = () => `${location.origin}/signin`;
+  const loginText = (u, password) => `Shopilier login\n${signinUrl()}\nUsername: ${u.username}\nEmail: ${u.email}${password ? `\nPassword: ${password}` : ""}`;
+  const genPassword = () => {
+    const abc = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789", n = new Uint32Array(12);
+    crypto.getRandomValues(n);
+    return Array.from(n, (x) => abc[x % abc.length]).join("");
+  };
+  const slugName = (t) => t.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, ".").replace(/^\.+|\.+$/g, "").slice(0, 24);
+  const USERNAME_RE = /^[a-z0-9](?:[a-z0-9._-]{1,28})[a-z0-9]$/;
+  // The password field with Generate and Copy buttons beside it
+  const pwField = (label, hint, required) => `<div class="field"><label for="acct-password">${label}</label>
+      <div class="acct-pw"><input class="input" id="acct-password" name="password" type="password" minlength="8" maxlength="200" autocomplete="new-password"${required ? " required" : ""} placeholder="At least 8 characters">
+      <button type="button" class="btn" data-gen>${icon("refresh")}Generate</button></div><small class="acct-hint">${hint}</small></div>`;
+  const wirePw = (form) => form.querySelector("[data-gen]").addEventListener("click", () => {
+    const input = form.elements.password;
+    input.value = genPassword(); input.type = "text"; input.focus();
+    const t = input.parentNode.querySelector(".pw-toggle"); if (t) t.setAttribute("aria-pressed", "true");
+  });
+  // After saving: the details to send them, with one Copy button
+  const showLogin = (u, password, title) => {
+    const text = loginText(u, password);
+    dialog({
+      title, submit: "",
+      body: `<div class="acct-done">
+          <span class="acct-done-ico">${icon("check")}</span>
+          <p>Send these details to <b>${esc(u.name)}</b>. ${password ? "The password can't be shown again after you close this." : ""}</p>
+          <dl class="acct-creds">
+            <dt>Sign-in page</dt><dd>${esc(signinUrl())}</dd>
+            <dt>Username</dt><dd>${esc(u.username)}</dd>
+            <dt>Email</dt><dd>${esc(u.email)}</dd>
+            ${password ? `<dt>Password</dt><dd><code>${esc(password)}</code></dd>` : ""}
+          </dl>
+          <button type="button" class="btn btn-primary btn-block" data-copy>${icon("copy")}Copy login details</button>
+        </div>`,
+      onOpen: (form) => form.querySelector("[data-copy]").addEventListener("click", (e) => {
+        navigator.clipboard.writeText(text).then(() => { e.currentTarget.innerHTML = `${icon("check")}Copied`; toast("Login details copied"); }, () => toast("Couldn't copy. Select the text instead."));
+      }),
+    });
+  };
+  const addAccount = () => {
+    const plans = Object.keys(db.plans);
+    dialog({
+      title: "Add user", submit: "Create user",
+      body: `<p class="muted small" style="margin-bottom:14px">They can sign in right away with their email or username and this password.</p>
+        <div class="row">
+          <div class="field"><label for="acct-name">Full name</label><input class="input" id="acct-name" name="name" maxlength="80" required placeholder="Rahim Uddin"></div>
+          <div class="field"><label for="acct-business">Business name <span class="muted">(optional)</span></label><input class="input" id="acct-business" name="business" maxlength="80" placeholder="Rahim Fashion"></div>
+        </div>
+        <div class="field"><label for="acct-email">Email</label><input class="input" id="acct-email" name="email" type="email" maxlength="254" required autocomplete="off" placeholder="rahim@example.com"></div>
+        <div class="field"><label for="acct-username">Username</label><div class="acct-at"><span>@</span><input class="input" id="acct-username" name="username" maxlength="30" required autocomplete="off" spellcheck="false" autocapitalize="none" placeholder="rahim.fashion"></div>
+          <small class="acct-hint">3–30 characters: letters, numbers, dots, dashes and underscores.</small></div>
+        ${pwField("Password", "Press Generate for a strong password, or type your own.", true)}
+        <div class="row">
+          <div class="field"><label for="acct-plan">Plan</label><select class="select" id="acct-plan" name="plan">${plans.map((id) => `<option value="${id}"${id === "starter" ? " selected" : ""}>${esc(planName(id))} — ${priceText(db.plans[id])}</option>`).join("")}</select></div>
+          <div class="field"><label for="acct-free">Free time</label><select class="select" id="acct-free" name="freeMonths">${FREE_OPTIONS.map(([n, l]) => `<option value="${n}">${l}</option>`).join("")}</select></div>
+        </div>
+        <p class="acct-hint" id="acct-free-note" aria-live="polite"></p>`,
+      onOpen: (form) => {
+        wirePw(form);
+        const user = form.elements.username;
+        let typed = false;
+        user.addEventListener("input", () => { typed = true; user.value = user.value.toLowerCase().replace(/\s+/g, ""); });
+        // Suggest a username from the business (or name) until they type one
+        const suggest = () => { if (!typed) user.value = slugName(form.elements.business.value || form.elements.name.value); };
+        form.elements.name.addEventListener("input", suggest);
+        form.elements.business.addEventListener("input", suggest);
+        // "Free until 29 Feb 2027, then ৳249/month"
+        const note = form.querySelector("#acct-free-note");
+        const freeNote = () => {
+          const n = Number(form.elements.freeMonths.value), p = db.plans[form.elements.plan.value];
+          const end = new Date(); end.setMonth(end.getMonth() + n);
+          note.innerHTML = p.oneTime ? "Custom Website is one payment; free time doesn't change it." : n < 0 ? "<b>Free for life</b> — this account never pays." : n ? `Free until <b>${day(end.toISOString())}</b>, then ${priceText(p)}.` : `Pays ${priceText(p)} from today.`;
+        };
+        form.elements.freeMonths.addEventListener("change", freeNote); form.elements.plan.addEventListener("change", freeNote); freeNote();
+      },
+      onSubmit: (v, close, form) => {
+        const username = v.username.toLowerCase().replace(/^@/, "");
+        if (!v.name) { toast("Enter their name"); return false; }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email)) { toast("Enter a valid email"); return false; }
+        if (!USERNAME_RE.test(username)) { toast("Username: 3–30 letters, numbers, dots, dashes or underscores"); return false; }
+        if ((v.password || "").length < 8) { toast("The password needs at least 8 characters"); return false; }
+        const btn = form.querySelector("[type=submit]"); btn.disabled = true; btn.textContent = "Creating…";
+        sendJson("/master-admin/api/users", "POST", { name: v.name, business: v.business, email: v.email, username, password: v.password, plan: v.plan, freeMonths: Number(v.freeMonths) })
+          .then(({ user: u }) => {
+            close();
+            db.users.unshift({ id: u.id, name: u.name, business: u.business, email: u.email, phone: "", plan: db.plans[u.plan] ? u.plan : "starter", billing: u.billing, status: "active",
+              joined: u.joined, template: u.template, username: u.username, addedBy: "admin", freeUntil: u.freeUntil || "", site: "", products: null, published: null });
+            log(`${u.name} (@${u.username}) was added${u.freeUntil ? ` (${freeText(u)})` : ""}`); countUses(); persist(); go();
+            showLogin(u, v.password, "User created");
+          })
+          .catch((err) => { btn.disabled = false; btn.textContent = "Create user"; toast(err.message); });
+        return false;
+      },
+    });
+  };
+  // Change the username or set a new password (which signs them out everywhere)
+  const editLogin = (u) => {
+    dialog({
+      title: `Login for ${u.name}`, submit: "Save",
+      body: `<div class="field"><label for="acct-username">Username</label><div class="acct-at"><span>@</span><input class="input" id="acct-username" name="username" maxlength="30" required autocomplete="off" spellcheck="false" autocapitalize="none" value="${esc(u.username || slugName(u.business || u.name))}"></div></div>
+        ${pwField("New password", "Leave empty to keep the current password. A new password signs them out on every device.", false)}`,
+      onOpen: wirePw,
+      onSubmit: (v, close, form) => {
+        const username = v.username.toLowerCase().replace(/^@/, "");
+        if (!USERNAME_RE.test(username)) { toast("Username: 3–30 letters, numbers, dots, dashes or underscores"); return false; }
+        if (v.password && v.password.length < 8) { toast("The password needs at least 8 characters"); return false; }
+        const body = { username }; if (v.password) body.password = v.password;
+        const btn = form.querySelector("[type=submit]"); btn.disabled = true;
+        apiUser("PATCH", u.id, body).then(() => {
+          close();
+          u.username = username; persist(); go();
+          log(`The login for ${u.name} was updated`);
+          if (v.password) showLogin(u, v.password, "Login updated"); else toast("Username saved");
+        }).catch((err) => { btn.disabled = false; toast(err.message); });
+        return false;
+      },
+    });
+  };
+
   // ---------- Email automation: the parts of the page ----------
   const verifiedDomains = () => (ix.emails.connected.domains || []).filter((d) => d.status === "verified").map((d) => d.name);
   const emailSteps = () => {
@@ -414,14 +541,16 @@ export const start = () => {
     users: {
       title: "Users",
       render: () => {
-        const tabs = ["All", ...Object.keys(db.plans), "suspended"];
-        const label = (t) => t === "All" ? "All" : t === "suspended" ? "Suspended" : planName(t);
-        const count = (t) => t === "All" ? db.users.length : t === "suspended" ? db.users.filter((u) => u.status === "suspended").length : db.users.filter((u) => u.plan === t).length;
+        const tabs = ["All", ...Object.keys(db.plans), "free", "suspended"];
+        const label = (t) => t === "All" ? "All" : t === "suspended" ? "Suspended" : t === "free" ? "Free time" : planName(t);
+        const inTab = (u, t) => t === "All" || (t === "suspended" ? u.status === "suspended" : t === "free" ? isFree(u) : u.plan === t);
+        const count = (t) => db.users.filter((u) => inTab(u, t)).length;
         const q = userSearch.toLowerCase();
         const list = db.users
-          .filter((u) => userTab === "All" || (userTab === "suspended" ? u.status === "suspended" : u.plan === userTab))
-          .filter((u) => !q || (u.name + u.business + u.email + u.site).toLowerCase().includes(q));
-        return `${head("Users", "Everyone who signed up for Shopilier. Use the ⋯ menu to edit, suspend or delete a user.")}
+          .filter((u) => inTab(u, userTab))
+          .filter((u) => !q || (u.name + u.business + u.email + u.site + (u.username || "")).toLowerCase().includes(q));
+        return `${head("Users", "Everyone on Shopilier. Add a user with an email, username and password, or use the ⋯ menu to edit, suspend or delete one.",
+          `<button class="btn btn-primary" data-action="acct-add">${icon("userPlus")}Add user</button>`)}
           <div class="card">
             <div class="card-head"><div class="seg" style="margin-right:auto">${tabs.map((t) => `<button class="${t === userTab ? "on" : ""}" data-action="user-tab" data-tab="${t}">${label(t)}<span>${count(t)}</span></button>`).join("")}</div>
               ${searchBox("user-search", userSearch, "Search users")}</div>
@@ -429,12 +558,13 @@ export const start = () => {
               <thead><tr><th>Business</th><th>Plan</th><th>Website</th><th>Status</th><th>Joined</th><th class="t-right">Pays / month</th><th class="t-actions"></th></tr></thead>
               <tbody>${list.length ? list.map((u) => `
                 <tr>
-                  <td><button class="t-title" data-action="open-user" data-id="${u.id}">${avatar(u.business)}<span>${esc(u.business)}<span class="sub">${esc(u.name)} · ${esc(u.email)}</span></span></button></td>
+                  <td><button class="t-title" data-action="open-user" data-id="${u.id}">${avatar(u.business)}<span>${esc(u.business)}<span class="sub">${esc(u.name)} · ${esc(u.email)}${u.username ? ` · <span class="acct-handle">@${esc(u.username)}</span>` : ""}</span></span></button></td>
                   <td>${planTag(u.plan)} <span class="muted small">${oneTime(u.plan) ? "Made by the team" : u.billing === "yearly" ? "Yearly" : "Monthly"}</span></td>
                   <td><span class="small">${esc(u.site || "—")}</span>${u.published == null ? "" : `<span class="sub">${u.published ? "Live" : "Not published"}</span>`}</td>
                   <td>${u.status === "active" ? '<span class="tag dot green">Active</span>' : '<span class="tag dot red">Suspended</span>'}</td>
                   <td class="muted">${day(u.joined)}</td>
-                  <td class="t-right" style="font-weight:600;color:var(--ink)">${oneTime(u.plan) ? `${taka(db.plans[u.plan].price)}<span class="sub">one payment</span>` : taka(monthly(u))}</td>
+                  <td class="t-right" style="font-weight:600;color:var(--ink)">${oneTime(u.plan) ? `${taka(db.plans[u.plan].price)}<span class="sub">one payment</span>`
+                    : isFree(u) ? `<span class="tag green">${lifetime(u) ? "Free for life" : "Free"}</span><span class="sub">${lifetime(u) ? "never pays" : `until ${day(u.freeUntil)}, then ${taka(db.plans[u.plan]?.price || 0)}`}</span>` : taka(monthly(u))}</td>
                   <td class="t-actions"><button class="icon-btn row-more" data-action="user-menu" data-id="${u.id}" aria-haspopup="menu" aria-expanded="false" aria-label="More actions for ${esc(u.business)}" title="More actions">${icon("dots")}</button></td>
                 </tr>`).join("") : `<tr><td colspan="7" class="table-empty">No users match.</td></tr>`}</tbody>
             </table></div>
@@ -673,7 +803,8 @@ export const start = () => {
     if (!u) return;
     const m = document.createElement("div");
     m.className = "v-menu row-menu"; m.setAttribute("role", "menu");
-    m.innerHTML = `<button type="button" role="menuitem" data-do="open-user">${icon("edit")}<span><b>Edit details</b><small>Name, email, plan and template</small></span></button>
+    m.innerHTML = `<button type="button" role="menuitem" data-do="open-user">${icon("edit")}<span><b>Edit details</b><small>Name, email, plan, template and free time</small></span></button>
+      <button type="button" role="menuitem" data-do="acct-edit">${icon("key")}<span><b>Username &amp; password</b><small>${u.username ? "@" + esc(u.username) : "Let them sign in with a username"}</small></span></button>
       <button type="button" role="menuitem" data-do="toggle-user">${icon(u.status === "active" ? "lock" : "check")}<span><b>${u.status === "active" ? "Suspend" : "Activate"}</b><small>${u.status === "active" ? "Mark this account as suspended" : "Mark this account as active"}</small></span></button>
       <button type="button" role="menuitem" class="danger" data-do="delete-user">${icon("trash")}<span><b>Delete user</b><small>Removes the account and website</small></span></button>`;
     document.body.appendChild(m);
@@ -821,12 +952,19 @@ export const start = () => {
       <div class="row"><div class="field"><label>Plan</label><select class="select" name="plan">${Object.entries(db.plans).map(([id, p]) => `<option value="${id}"${u?.plan === id ? " selected" : ""}>${esc(p.name)} — ${priceText(p)}</option>`).join("")}</select></div>
       <div class="field"><label>Billing</label><select class="select" name="billing"><option value="monthly">Monthly</option><option value="yearly"${u?.billing === "yearly" ? " selected" : ""}>Yearly</option></select></div></div>
       <div class="row"><div class="field"><label>Template</label><select class="select" name="template">${db.templates.map((t) => `<option value="${t.id}"${u?.template === t.id ? " selected" : ""}>${esc(t.name)}</option>`).join("")}</select></div>
-      <div class="field"><label>Status</label><select class="select" name="status"><option value="active">Active</option><option value="suspended"${u?.status === "suspended" ? " selected" : ""}>Suspended</option></select></div></div>`,
+      <div class="field"><label>Status</label><select class="select" name="status"><option value="active">Active</option><option value="suspended"${u?.status === "suspended" ? " selected" : ""}>Suspended</option></select></div></div>
+      <div class="field"><label>Free time</label><select class="select" name="freeMonths">
+        <option value="">${u && isFree(u) ? `Keep — ${freeText(u)}` : "Keep — no free time"}</option>
+        ${u && isFree(u) ? '<option value="0">End the free time now (pays from today)</option>' : ""}
+        ${FREE_OPTIONS.slice(1).map(([n, l]) => `<option value="${n}">${n > 0 ? l.replace(" free,", " free from today,") : l}</option>`).join("")}</select></div>`,
     submit: u ? "Save changes" : "Add user",
     onSubmit: (v) => {
       if (!u) return;
-      apiUser("PATCH", u.id, { name: v.name, business: v.business, email: v.email, plan: v.plan, billing: v.billing, template: v.template }).then((res) => {
+      const body = { name: v.name, business: v.business, email: v.email, plan: v.plan, billing: v.billing, template: v.template };
+      if (v.freeMonths !== "") body.freeMonths = Number(v.freeMonths);
+      apiUser("PATCH", u.id, body).then((res) => {
         if (u.plan !== res.user.plan) log(`${u.business} moved from ${planName(u.plan)} to ${planName(res.user.plan)}`);
+        if (body.freeMonths !== undefined) log(res.user.freeUntil ? `${u.business} is now ${freeText(res.user)}` : `${u.business}'s free time ended`);
         Object.assign(u, res.user, { phone: v.phone, status: v.status });
         countUses(); persist(); go(); toast("User updated");
       }).catch((err) => toast(err.message));
@@ -896,6 +1034,8 @@ export const start = () => {
     "new-message": () => inbox && inbox.newMessage(),
     "user-tab": (el) => { userTab = el.dataset.tab; go(); },
     "open-user": (el) => userDialog(userById(el.dataset.id)),
+    "acct-add": () => addAccount(),
+    "acct-edit": (el) => { const u = userById(el.dataset.id); if (u) editLogin(u); },
     "user-menu": (el) => userMenu(el),
     "toggle-user": (el) => {
       const u = userById(el.dataset.id);

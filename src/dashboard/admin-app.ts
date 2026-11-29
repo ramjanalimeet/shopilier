@@ -3184,7 +3184,10 @@ export const start = async () => {
           <div class="bl-current-top">
             <div><span class="tag green">${esc(p.name)} plan</span>
               <div class="bl-price">${yearly ? taka(p.price * 12) : taka(p.price)}<span>/${yearly ? "year" : "month"}</span></div>
-              <p class="muted small">${yearly ? "Billed yearly" : "Billed monthly"}${hasFreeDomain() ? " · includes a free custom domain" : ""}</p></div>
+              <p class="muted small">${yearly ? "Billed yearly" : "Billed monthly"}${hasFreeDomain() ? " · includes a free custom domain" : ""}</p>
+              ${!account.freeUntil ? "" : new Date(account.freeUntil).getUTCFullYear() >= 9999
+                ? `<p class="bl-free">${icon("gift")}<span><b>Free for life</b> — a gift from the Shopilier team. You never pay for this plan.</span></p>`
+                : `<p class="bl-free">${icon("gift")}<span><b>Free until ${day(account.freeUntil)}</b> — a gift from the Shopilier team. Your plan is paid from then on.</span></p>`}</div>
             <button class="btn btn-primary" type="button" data-action="change-plan">Change plan</button>
           </div>
           <div class="bl-meters">${[["Pages", pageCount(), p.pages], ["Products", store.products.length, p.products], ["Staff", (store.staff || []).length, p.staff]].map(meter).join("")}</div>
