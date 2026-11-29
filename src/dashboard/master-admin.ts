@@ -260,7 +260,7 @@ export const start = () => {
   };
   // ---------- Add user (Users page): an account made here, who signs in with their email or username ----------
   const signinUrl = () => `${location.origin}/signin`;
-  const loginText = (u, password) => `Shopilier login\n${signinUrl()}\nUsername: ${u.username}\nEmail: ${u.email}${password ? `\nPassword: ${password}` : ""}`;
+  const loginText = (u, password) => `Shopilier login\n${signinUrl()}\n${u.username ? `Username: ${u.username}\n` : ""}Email: ${u.email}${password ? `\nPassword: ${password}` : ""}`;
   const genPassword = () => {
     const abc = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789", n = new Uint32Array(12);
     crypto.getRandomValues(n);
@@ -269,6 +269,11 @@ export const start = () => {
   const slugName = (t) => t.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, ".").replace(/^\.+|\.+$/g, "").slice(0, 24);
   const USERNAME_RE = /^[a-z0-9](?:[a-z0-9._-]{1,28})[a-z0-9]$/;
   // The password field with Generate and Copy buttons beside it
+  // Plan as cards to click (Add user and Edit details)
+  const planPicker = (cur) => `<fieldset class="ft"><legend>Plan</legend><div class="ft-grid ft-plans">
+      ${Object.keys(db.plans).map((id) => { const p = db.plans[id]; return `<label class="ft-opt"><input type="radio" name="plan" value="${id}"${id === cur ? " checked" : ""}>
+        <span><b>${esc(p.name)}</b><em>${taka(p.price)}</em><small>${p.oneTime ? "one payment" : "per month"}</small></span></label>`; }).join("")}
+    </div></fieldset>`;
   // The password field: an eye to show or hide it, and Generate beside it
   const pwField = (label, hint, required) => `<div class="field"><label for="acct-password">${label}</label>
       <div class="acct-pw"><span class="acct-pw-in"><input class="input" id="acct-password" name="password" type="password" minlength="8" maxlength="200" autocomplete="new-password"${required ? " required" : ""} placeholder="At least 8 characters">
@@ -295,7 +300,7 @@ export const start = () => {
           <p>Send these details to <b>${esc(u.name)}</b>. ${password ? "The password can't be shown again after you close this." : ""}</p>
           <dl class="acct-creds">
             <dt>Sign-in page</dt><dd>${esc(signinUrl())}</dd>
-            <dt>Username</dt><dd>${esc(u.username)}</dd>
+            ${u.username ? `<dt>Username</dt><dd>${esc(u.username)}</dd>` : ""}
             <dt>Email</dt><dd>${esc(u.email)}</dd>
             ${password ? `<dt>Password</dt><dd><code>${esc(password)}</code></dd>` : ""}
           </dl>
@@ -319,10 +324,7 @@ export const start = () => {
         <div class="field"><label for="acct-username">Username</label><div class="acct-at"><span>@</span><input class="input" id="acct-username" name="username" maxlength="30" required autocomplete="off" spellcheck="false" autocapitalize="none" placeholder="rahim.fashion"></div>
           <small class="acct-hint">3–30 characters: letters, numbers, dots, dashes and underscores.</small></div>
         ${pwField("Password", "Press Generate for a strong password, or type your own.", true)}
-        <fieldset class="ft"><legend>Plan</legend><div class="ft-grid ft-plans">
-          ${plans.map((id) => { const p = db.plans[id]; return `<label class="ft-opt"><input type="radio" name="plan" value="${id}"${id === "starter" ? " checked" : ""}>
-            <span><b>${esc(p.name)}</b><em>${taka(p.price)}</em><small>${p.oneTime ? "one payment" : "per month"}</small></span></label>`; }).join("")}
-        </div></fieldset>
+        ${planPicker("starter")}
         ${freePicker()}
         <p class="ft-note" id="acct-free-note" aria-live="polite"></p>`,
       onOpen: (form) => {
@@ -976,22 +978,27 @@ export const start = () => {
       <div class="field"><label>Business name</label><input class="input" name="business" required value="${esc(u?.business)}"></div></div>
       <div class="row"><div class="field"><label>Email</label><input class="input" type="email" name="email" required value="${esc(u?.email)}"></div>
       <div class="field"><label>Phone</label><input class="input" name="phone" value="${esc(u?.phone)}"></div></div>
-      <div class="row"><div class="field"><label>Plan</label><select class="select" name="plan">${Object.entries(db.plans).map(([id, p]) => `<option value="${id}"${u?.plan === id ? " selected" : ""}>${esc(p.name)} — ${priceText(p)}</option>`).join("")}</select></div>
-      <div class="field"><label>Billing</label><select class="select" name="billing"><option value="monthly">Monthly</option><option value="yearly"${u?.billing === "yearly" ? " selected" : ""}>Yearly</option></select></div></div>
-      <div class="row"><div class="field"><label>Template</label><select class="select" name="template">${db.templates.map((t) => `<option value="${t.id}"${u?.template === t.id ? " selected" : ""}>${esc(t.name)}</option>`).join("")}</select></div>
+      ${pwField("New password", "Leave empty to keep their current password. A new one signs them out on every device.", false)}
+      ${planPicker(u?.plan || "starter")}
+      <div class="row" style="margin-top:14px"><div class="field"><label>Billing</label><select class="select" name="billing"><option value="monthly">Monthly</option><option value="yearly"${u?.billing === "yearly" ? " selected" : ""}>Yearly</option></select></div>
       <div class="field"><label>Status</label><select class="select" name="status"><option value="active">Active</option><option value="suspended"${u?.status === "suspended" ? " selected" : ""}>Suspended</option></select></div></div>
+      <div class="field"><label>Template</label><select class="select" name="template">${db.templates.map((t) => `<option value="${t.id}"${u?.template === t.id ? " selected" : ""}>${esc(t.name)}</option>`).join("")}</select></div>
       ${freePicker(u && isFree(u) ? (lifetime(u) ? "Free for life" : `Free until ${day(u.freeUntil)}`) : "No free time")}
       <p class="ft-note">New free time starts from today.</p>`,
     submit: u ? "Save changes" : "Add user",
+    onOpen: wirePw,
     onSubmit: (v) => {
       if (!u) return;
+      if (v.password && v.password.length < 8) { toast("The new password needs at least 8 characters"); return false; }
       const body = { name: v.name, business: v.business, email: v.email, plan: v.plan, billing: v.billing, template: v.template };
       if (v.freeMonths !== "") body.freeMonths = Number(v.freeMonths);
+      if (v.password) body.password = v.password;
       apiUser("PATCH", u.id, body).then((res) => {
         if (u.plan !== res.user.plan) log(`${u.business} moved from ${planName(u.plan)} to ${planName(res.user.plan)}`);
         if (body.freeMonths !== undefined) log(res.user.freeUntil ? `${u.business} is now ${freeText(res.user)}` : `${u.business}'s free time ended`);
         Object.assign(u, res.user, { phone: v.phone, status: v.status });
-        countUses(); persist(); go(); toast("User updated");
+        countUses(); persist(); go();
+        if (v.password) { log(`The password for ${u.business} was changed`); showLogin(u, v.password, "Password changed"); } else toast("User updated");
       }).catch((err) => toast(err.message));
     },
   });
