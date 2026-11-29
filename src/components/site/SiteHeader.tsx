@@ -57,7 +57,7 @@ export default function SiteHeader() {
                 <Link className="btn btn-dark" href="/signup" onClick={close}>Sign up</Link>
               </>
             )}
-            <p className="m-only m-menu-note">Plans from ৳149 a month · bKash, Nagad &amp; cash on delivery</p>
+            <p className="m-only m-menu-note">Plans from ৳249 a month · bKash, Nagad &amp; cash on delivery</p>
           </div>
         </div>
         <button ref={toggle} className="menu-toggle" type="button" aria-label={open ? "Close menu" : "Open menu"} aria-expanded={open} onClick={() => setOpen(!open)}>

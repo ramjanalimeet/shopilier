@@ -1,6 +1,6 @@
 // The master admin shell (/master-admin): users, messages, templates, payments, plans and activity, then
-// User interaction: leads & sign-ins (unfinished sign-ups and sign-in activity on one page), Custom Website orders
-// and call bookings, and email automation
+// User interaction: leads & sign-ins (unfinished sign-ups and sign-in activity on one page), Custom Website orders,
+// and email automation
 import Icon from "@/components/Icon";
 
 export default function MasterShell() {

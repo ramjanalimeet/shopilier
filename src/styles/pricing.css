@@ -107,7 +107,7 @@
 .compare table[hidden] { display: none; }
 
 
-/* Phones: the plans stacked top to bottom, from Starter (৳149) up. "Included free" is shown once in the
+/* Phones: the plans stacked top to bottom, from Starter (৳249) up. "Included free" is shown once in the
    perks under the plans, so the cards stay short. The comparison table fits the screen with no sideways scroll. */
 @media (max-width: 760px) {
   .price-page .page-head h1.bn { font-size: 26px; }

@@ -46,7 +46,7 @@ export default function DemoPage() {
             <a className="btn btn-outline btn-lg" href="/pricing">See pricing</a>
           </div>
           <ul className="demo-perks">
-            <li><Check />Plans from ৳149 a month</li>
+            <li><Check />Plans from ৳249 a month</li>
             <li><Check />bKash, Nagad &amp; cash on delivery</li>
             <li><Check />Your store live in minutes</li>
           </ul>

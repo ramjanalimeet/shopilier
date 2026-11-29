@@ -2361,19 +2361,7 @@ html { -webkit-tap-highlight-color: transparent; }
   .cw-incl { grid-template-columns: 1fr; }
 }
 
-/* Master dashboard: Custom website (orders and call bookings) */
-.cw-kind { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; padding: 2px 7px; border-radius: 6px; margin-bottom: 4px; }
-.cw-kind svg { width: 12px; height: 12px; }
-.cw-kind.order { background: #fbecdd; color: #9a4b14; }
-.cw-kind.call { background: #e8f0fd; color: #1d4ed8; }
-td .cw-kind + .ix-d { display: block; }
-.cw-upcoming { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; padding: 16px 20px; border-bottom: 1px solid var(--border); }
-.cw-up { display: flex; align-items: center; gap: 12px; text-align: left; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: #fff; font: inherit; transition: border-color .15s, box-shadow .15s; }
-.cw-up:hover { border-color: var(--border-strong); box-shadow: var(--shadow-sm); }
-.cw-up-date { flex: none; width: 44px; height: 48px; border-radius: 10px; background: #eef2ff; color: #4338ca; display: grid; place-content: center; text-align: center; font-size: 11px; font-weight: 600; line-height: 1.1; }
-.cw-up-date b { font-size: 18px; }
-.cw-up-t { flex: 1; min-width: 0; display: grid; }
-.cw-up-t b { color: var(--ink); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cw-up-t small { color: var(--muted); font-size: 12px; }
+/* Master dashboard: Custom website (orders) */
+.cw-msg { display: block; max-width: 320px; white-space: normal; }
 .cw-detail { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; font-size: 14px; color: var(--text); margin-bottom: 14px; white-space: pre-wrap; }
 .cw-plan-incl { margin-top: 4px; }
