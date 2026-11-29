@@ -157,7 +157,8 @@ export const start = () => {
   // ---------- User interaction: Leads and Sign-ins share one look ----------
   // Stat cards on top, then a card with tabs + search and one row per person: who, how to reach them, what they
   // wanted, where things stand, and buttons to reply (WhatsApp first, since that's how people answer here).
-  const metric = (label, value, hint, tone, ico) => `<div class="lx-stat ${tone}"><span class="lx-stat-ico">${icon(ico)}</span><span class="lx-stat-t"><small>${label}</small><b>${value}</b><em>${hint}</em></span></div>`;
+  // Slim stat cards: icon, number, then label and hint, so the list below gets the room
+  const metric = (label, value, hint, tone, ico) => `<div class="lx-stat ${tone}" title="${esc(hint)}"><span class="lx-stat-ico">${icon(ico)}</span><b>${value}</b><span class="lx-stat-t"><small>${label}</small><em>${hint}</em></span></div>`;
   const chips = (list, cur, action) => `<div class="lx-tabs" role="group">${list.map(([t, l, n]) => `<button type="button" class="lx-tab${t === cur ? " on" : ""}" data-action="${action}" data-tab="${t}" aria-pressed="${t === cur}">${l}${n == null ? "" : `<span>${n}</span>`}</button>`).join("")}</div>`;
   const emptyState = (ico, title, text, extra = "") => `<div class="ix-empty"><span class="ix-empty-ico">${icon(ico)}</span><b>${title}</b><p>${text}</p>${extra}</div>`;
   const pillTag = (label, tone) => `<span class="lx-pill ${tone}">${label}</span>`;
@@ -165,7 +166,8 @@ export const start = () => {
       ${phone ? `<a class="lx-chip" href="tel:${esc(phone)}" title="Call">${icon("phone")}${esc(phone)}</a>` : ""}
       ${email ? `<a class="lx-chip" href="mailto:${esc(email)}" title="Email">${icon("mail")}<span>${esc(email)}</span></a>` : ""}
       ${!phone && !email ? '<span class="muted small">No contact yet</span>' : ""}</div>`;
-  const lxRow = ({ who, sub, contact, what, status, at, acts, tone }) => `<article class="lx-row ${tone || ""}">
+  // Clicking anywhere on a row (not on its links or buttons) opens Update for that person
+  const lxRow = ({ who, sub, contact, what, status, at, acts, tone, open, id }) => `<article class="lx-row ${tone || ""}" data-open="${open}" data-id="${id}" title="Click to update">
       <div class="lx-who">${avatar(who)}<span><b>${esc(who)}</b><small>${esc(sub)}</small></span></div>
       ${contact}
       <div class="lx-what">${what}</div>
@@ -182,12 +184,13 @@ export const start = () => {
     const open = ix.leads.filter((l) => l.status !== "converted");
     const done = ix.leads.filter((l) => l.status === "converted").length;
     const count = (st) => open.filter((l) => l.status === st).length;
-    const filters = [["all", "All", open.length], ["waiting", "Not contacted", count("waiting")], ["contacted", "Contacted", count("contacted")]];
+    const filters = [["waiting", "Not contacted", count("waiting")], ["contacted", "Contacted", count("contacted")], ["all", "All", open.length]];
     const show = filters.some(([k]) => k === ix.leadTab) ? ix.leadTab : "all";
     const q = ix.leadSearch.toLowerCase();
     const list = open.filter((l) => show === "all" || l.status === show).filter((l) => !q || (l.name + l.business + l.email + l.phone).toLowerCase().includes(q));
     const week = Date.now() - 7 * 864e5;
     const row = (l) => lxRow({
+      open: "lead-edit", id: l.id,
       who: l.name || l.email.split("@")[0], sub: l.business || "No business name", tone: l.status === "waiting" ? "hot" : "",
       contact: contactPills(l.phone, l.email),
       what: `<div class="lx-tags">${l.plan ? planTag(l.plan) : ""}${l.billing ? `<span class="lx-soft">${l.billing === "yearly" ? "Yearly" : "Monthly"}</span>` : ""}${tplName(l.template) ? `<span class="lx-soft">${icon("layout")}${esc(tplName(l.template))}</span>` : ""}${!l.plan && !tplName(l.template) ? '<span class="muted small">Didn\'t pick a plan</span>' : ""}</div>
@@ -224,12 +227,13 @@ export const start = () => {
   const customBody = () => {
     if (!ix.custom) return '<div class="ix-loading">Loading…</div>';
     const all = ix.custom, count = (st) => all.filter((r) => r.status === st).length;
-    const filters = [["all", "All", all.length], ["new", "New", count("new")], ["contacted", "Contacted", count("contacted")], ["paid", "Customers", count("paid")], ["cancelled", "Cancelled", count("cancelled")]];
+    const filters = [["new", "New", count("new")], ["contacted", "Contacted", count("contacted")], ["paid", "Customers", count("paid")], ["cancelled", "Cancelled", count("cancelled")], ["all", "All", all.length]];
     const show = filters.some(([k]) => k === ix.cwTab) ? ix.cwTab : "all";
     const q = ix.cwSearch.toLowerCase();
     const list = all.filter((r) => show === "all" || r.status === show)
       .filter((r) => !q || (r.name + r.business + r.phone + r.email + r.details).toLowerCase().includes(q));
     const row = (r) => { const [label, tone] = CW_STATUS[r.status] || CW_STATUS.new; return lxRow({
+      open: "cw-edit", id: r.id,
       who: r.name, sub: r.business || "No business name", tone: r.status === "new" ? "hot" : "",
       contact: contactPills(r.phone, r.email),
       what: `${r.details ? `<p class="lx-msg" title="${esc(r.details)}">${esc(r.details)}</p>` : '<span class="muted small">No message</span>'}
@@ -260,7 +264,7 @@ export const start = () => {
   };
   // ---------- Add user (Users page): an account made here, who signs in with their email or username ----------
   const signinUrl = () => `${location.origin}/signin`;
-  const loginText = (u, password) => `Shopilier login\n${signinUrl()}\nUsername: ${u.username}\nEmail: ${u.email}${password ? `\nPassword: ${password}` : ""}`;
+  const loginText = (u, password) => `Shopilier login\n${signinUrl()}\n${u.username ? `Username: ${u.username}\n` : ""}Email: ${u.email}${password ? `\nPassword: ${password}` : ""}`;
   const genPassword = () => {
     const abc = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789", n = new Uint32Array(12);
     crypto.getRandomValues(n);
@@ -269,6 +273,11 @@ export const start = () => {
   const slugName = (t) => t.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, ".").replace(/^\.+|\.+$/g, "").slice(0, 24);
   const USERNAME_RE = /^[a-z0-9](?:[a-z0-9._-]{1,28})[a-z0-9]$/;
   // The password field with Generate and Copy buttons beside it
+  // Plan as cards to click (Add user and Edit details)
+  const planPicker = (cur) => `<fieldset class="ft"><legend>Plan</legend><div class="ft-grid ft-plans">
+      ${Object.keys(db.plans).map((id) => { const p = db.plans[id]; return `<label class="ft-opt"><input type="radio" name="plan" value="${id}"${id === cur ? " checked" : ""}>
+        <span><b>${esc(p.name)}</b><em>${taka(p.price)}</em><small>${p.oneTime ? "one payment" : "per month"}</small></span></label>`; }).join("")}
+    </div></fieldset>`;
   // The password field: an eye to show or hide it, and Generate beside it
   const pwField = (label, hint, required) => `<div class="field"><label for="acct-password">${label}</label>
       <div class="acct-pw"><span class="acct-pw-in"><input class="input" id="acct-password" name="password" type="password" minlength="8" maxlength="200" autocomplete="new-password"${required ? " required" : ""} placeholder="At least 8 characters">
@@ -295,7 +304,7 @@ export const start = () => {
           <p>Send these details to <b>${esc(u.name)}</b>. ${password ? "The password can't be shown again after you close this." : ""}</p>
           <dl class="acct-creds">
             <dt>Sign-in page</dt><dd>${esc(signinUrl())}</dd>
-            <dt>Username</dt><dd>${esc(u.username)}</dd>
+            ${u.username ? `<dt>Username</dt><dd>${esc(u.username)}</dd>` : ""}
             <dt>Email</dt><dd>${esc(u.email)}</dd>
             ${password ? `<dt>Password</dt><dd><code>${esc(password)}</code></dd>` : ""}
           </dl>
@@ -319,10 +328,7 @@ export const start = () => {
         <div class="field"><label for="acct-username">Username</label><div class="acct-at"><span>@</span><input class="input" id="acct-username" name="username" maxlength="30" required autocomplete="off" spellcheck="false" autocapitalize="none" placeholder="rahim.fashion"></div>
           <small class="acct-hint">3–30 characters: letters, numbers, dots, dashes and underscores.</small></div>
         ${pwField("Password", "Press Generate for a strong password, or type your own.", true)}
-        <fieldset class="ft"><legend>Plan</legend><div class="ft-grid ft-plans">
-          ${plans.map((id) => { const p = db.plans[id]; return `<label class="ft-opt"><input type="radio" name="plan" value="${id}"${id === "starter" ? " checked" : ""}>
-            <span><b>${esc(p.name)}</b><em>${taka(p.price)}</em><small>${p.oneTime ? "one payment" : "per month"}</small></span></label>`; }).join("")}
-        </div></fieldset>
+        ${planPicker("starter")}
         ${freePicker()}
         <p class="ft-note" id="acct-free-note" aria-live="polite"></p>`,
       onOpen: (form) => {
@@ -746,20 +752,14 @@ export const start = () => {
     // Leads: everyone who sent the Custom Website page's form
     leads: {
       title: "Leads",
-      render: () => `${head("Leads", "People who sent the Custom Website form (৳9,070). Reply on WhatsApp, then update their status.",
-          `<a class="btn" href="/custom-website" target="_blank" rel="noopener">${icon("external")}Open the form page</a>`)}
-          ${customBody()}
-        </div>`,
+      render: () => `<div class="page lx-page">${customBody()}</div>`,
       mount: () => { if (!fresh30("custom")) loadCustom(); },
     },
 
     // Sign-ins: people who tried to sign up for a plan but left before finishing
     signins: {
       title: "Sign-ins",
-      render: () => `${head("Sign-ins", "People who picked a plan and started signing up but didn't finish. Contact them and help them complete it.",
-          `<a class="btn" href="#/emails">${icon("send")}Reminder email</a>`)}
-          ${signinsBody()}
-        </div>`,
+      render: () => `<div class="page lx-page">${signinsBody()}</div>`,
       mount: () => { if (!fresh30("leads")) loadLeads(); },
     },
 
@@ -976,22 +976,27 @@ export const start = () => {
       <div class="field"><label>Business name</label><input class="input" name="business" required value="${esc(u?.business)}"></div></div>
       <div class="row"><div class="field"><label>Email</label><input class="input" type="email" name="email" required value="${esc(u?.email)}"></div>
       <div class="field"><label>Phone</label><input class="input" name="phone" value="${esc(u?.phone)}"></div></div>
-      <div class="row"><div class="field"><label>Plan</label><select class="select" name="plan">${Object.entries(db.plans).map(([id, p]) => `<option value="${id}"${u?.plan === id ? " selected" : ""}>${esc(p.name)} — ${priceText(p)}</option>`).join("")}</select></div>
-      <div class="field"><label>Billing</label><select class="select" name="billing"><option value="monthly">Monthly</option><option value="yearly"${u?.billing === "yearly" ? " selected" : ""}>Yearly</option></select></div></div>
-      <div class="row"><div class="field"><label>Template</label><select class="select" name="template">${db.templates.map((t) => `<option value="${t.id}"${u?.template === t.id ? " selected" : ""}>${esc(t.name)}</option>`).join("")}</select></div>
+      ${pwField("New password", "Leave empty to keep their current password. A new one signs them out on every device.", false)}
+      ${planPicker(u?.plan || "starter")}
+      <div class="row" style="margin-top:14px"><div class="field"><label>Billing</label><select class="select" name="billing"><option value="monthly">Monthly</option><option value="yearly"${u?.billing === "yearly" ? " selected" : ""}>Yearly</option></select></div>
       <div class="field"><label>Status</label><select class="select" name="status"><option value="active">Active</option><option value="suspended"${u?.status === "suspended" ? " selected" : ""}>Suspended</option></select></div></div>
+      <div class="field"><label>Template</label><select class="select" name="template">${db.templates.map((t) => `<option value="${t.id}"${u?.template === t.id ? " selected" : ""}>${esc(t.name)}</option>`).join("")}</select></div>
       ${freePicker(u && isFree(u) ? (lifetime(u) ? "Free for life" : `Free until ${day(u.freeUntil)}`) : "No free time")}
       <p class="ft-note">New free time starts from today.</p>`,
     submit: u ? "Save changes" : "Add user",
+    onOpen: wirePw,
     onSubmit: (v) => {
       if (!u) return;
+      if (v.password && v.password.length < 8) { toast("The new password needs at least 8 characters"); return false; }
       const body = { name: v.name, business: v.business, email: v.email, plan: v.plan, billing: v.billing, template: v.template };
       if (v.freeMonths !== "") body.freeMonths = Number(v.freeMonths);
+      if (v.password) body.password = v.password;
       apiUser("PATCH", u.id, body).then((res) => {
         if (u.plan !== res.user.plan) log(`${u.business} moved from ${planName(u.plan)} to ${planName(res.user.plan)}`);
         if (body.freeMonths !== undefined) log(res.user.freeUntil ? `${u.business} is now ${freeText(res.user)}` : `${u.business}'s free time ended`);
         Object.assign(u, res.user, { phone: v.phone, status: v.status });
-        countUses(); persist(); go(); toast("User updated");
+        countUses(); persist(); go();
+        if (v.password) { log(`The password for ${u.business} was changed`); showLogin(u, v.password, "Password changed"); } else toast("User updated");
       }).catch((err) => toast(err.message));
     },
   });
@@ -1276,6 +1281,8 @@ export const start = () => {
 
   const view = document.getElementById("view");
   view.addEventListener("click", (e) => {
+    const row = e.target.closest(".lx-row[data-open]");
+    if (row && !e.target.closest("a, button, input")) { actions[row.dataset.open]({ dataset: { id: row.dataset.id } }); return; }
     const el = e.target.closest("[data-action]");
     if (!el || el.tagName === "INPUT") return;
     const fn = actions[el.dataset.action];
