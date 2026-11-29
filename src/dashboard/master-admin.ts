@@ -71,8 +71,14 @@ export const start = () => {
   const oneTime = (id) => !!db.plans[id]?.oneTime;
   // Free months given from Users (Add user or Edit details): the plan costs nothing until freeUntil
   const isFree = (u) => !!u.freeUntil && new Date(u.freeUntil).getTime() > Date.now();
-  const FREE_OPTIONS = [[0, "No free time — pays from today"], [1, "1 month free, then paid"], [2, "2 months free, then paid"], [3, "3 months free, then paid"],
-    [6, "6 months free, then paid"], [12, "1 year free, then paid"], [-1, "Free for life — never pays"]];
+  const FREE_OPTIONS = [[0, "None", "Pays from today"], [1, "1 month", "then paid"], [2, "2 months", "then paid"], [3, "3 months", "then paid"],
+    [6, "6 months", "then paid"], [12, "1 year", "then paid"], [-1, "Lifetime", "Never pays"]];
+  // Free time as cards to click, instead of a long dropdown. keep: Edit details adds "Keep as it is" first.
+  const freePicker = (keep) => `<fieldset class="ft"><legend>Free time</legend><div class="ft-grid">
+      ${keep ? `<label class="ft-opt"><input type="radio" name="freeMonths" value="" checked><span><b>Keep</b><small>${esc(keep)}</small></span></label>` : ""}
+      ${FREE_OPTIONS.filter(([n]) => !(keep && n === 0 && keep === "No free time")).map(([n, l, sub]) => `<label class="ft-opt${n < 0 ? " life" : ""}"><input type="radio" name="freeMonths" value="${n}"${!keep && n === 0 ? " checked" : ""}>
+        <span><b>${n < 0 ? icon("gift") : ""}${keep && n === 0 ? "End now" : l}</b><small>${keep && n === 0 ? "Pays from today" : sub}</small></span></label>`).join("")}
+    </div></fieldset>`;
   const lifetime = (u) => !!u.freeUntil && new Date(u.freeUntil).getUTCFullYear() >= 9999;
   const freeText = (u) => lifetime(u) ? "free for life" : `free until ${day(u.freeUntil)}`;
   const monthly = (u) => u.status === "active" && !oneTime(u.plan) && !isFree(u) ? (db.plans[u.plan]?.price || 0) : 0;
@@ -93,7 +99,7 @@ export const start = () => {
   // ---------- User interaction: data from the database ----------
   // Unfinished sign-ups, sign-in activity and email automation are loaded when their page opens (and again
   // after 30 seconds), then the page draws itself again with what came back.
-  const ix = { leads: null, signins: null, emails: null, custom: null, at: {}, leadTab: "all", leadSearch: "", logTab: "all", setupOpen: false, cwTab: "all", cwSearch: "" };
+  const ix = { leads: null, emails: null, custom: null, at: {}, leadTab: "all", leadSearch: "", logTab: "all", setupOpen: false, cwTab: "all", cwSearch: "" };
   const getJson = async (url, opts) => {
     const res = await fetch(url, opts);
     const data = await res.json().catch(() => ({}));
@@ -102,23 +108,22 @@ export const start = () => {
   };
   const sendJson = (url, method, body) => getJson(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
   const fresh30 = (k) => ix[k] && Date.now() - (ix.at[k] || 0) < 30000;
-  const leadBadge = () => { const n = (ix.leads || []).filter((l) => l.status === "waiting").length; document.getElementById("count-leads").textContent = n || ""; };
-  const loadIx = async (k, url, pick, route) => {
+  // Sidebar counts: Sign-ins shows people not contacted yet, Leads shows new Custom Website orders
+  const leadBadge = () => { const n = (ix.leads || []).filter((l) => l.status === "waiting").length; document.getElementById("count-signins").textContent = n || ""; };
+  const loadIx = async (k, url, pick, page) => {
     try {
       const data = await getJson(url);
       ix[k] = pick(data); ix.at[k] = Date.now();
       if (k === "leads") leadBadge();
       if (k === "custom") customBadge();
-      // Draw the page again when its data arrives (sign-up leads and sign-ins both live on Leads & sign-ins)
-      const now = location.hash.replace(/^#\/?/, "").split("?")[0];
-      if (now === (route === "leads" || route === "signins" ? "people" : route)) go();
+      // Draw the page again when its data arrives
+      if (location.hash.replace(/^#\/?/, "").split("?")[0] === page) go();
     } catch (err) { toast(err.message); }
   };
-  const loadLeads = () => loadIx("leads", "/master-admin/api/leads", (d) => d.leads, "leads");
-  const loadSignins = () => loadIx("signins", "/master-admin/api/signins", (d) => d.signins, "signins");
+  const loadLeads = () => loadIx("leads", "/master-admin/api/leads", (d) => d.leads, "signins");
   const loadEmails = () => loadIx("emails", "/master-admin/api/emails", (d) => d, "emails");
-  const loadCustom = () => loadIx("custom", "/master-admin/api/custom-requests", (d) => d.requests, "custom");
-  const customBadge = () => { const n = (ix.custom || []).filter((r) => r.status === "new").length; document.getElementById("count-custom").textContent = n || ""; };
+  const loadCustom = () => loadIx("custom", "/master-admin/api/custom-requests", (d) => d.requests, "leads");
+  const customBadge = () => { const n = (ix.custom || []).filter((r) => r.status === "new").length; document.getElementById("count-leads").textContent = n || ""; };
   const cut = (t, n) => (t.length > n ? t.slice(0, n - 1) + "…" : t);
   const loadingCard = (text) => `<div class="card"><div class="card-body muted">${text}</div></div>`;
   const tplName = (id) => (db.templates.find((t) => t.id === id) || {}).name || "";
@@ -143,84 +148,79 @@ export const start = () => {
     password: { subject: "Your Shopilier password was changed", body: "Hi {name},\n\nThe password for your Shopilier account ({email}) was changed on {time} from {device}.\n\nIf you didn't do this, reply to this email straight away and we'll secure your account." },
     reminder: { subject: "Your Shopilier store is almost ready, {name}", body: "Hi {name},\n\nYou started creating your online store on Shopilier but didn't finish. It only takes a minute, and everything is free until online payments are switched on.\n\nPick up where you left off with the button below. Questions? Just reply to this email." },
   };
-  const METHOD = { password: "Signed in", google: "Signed in with Google", signup: "New account", "google-signup": "New account with Google" };
   const when = (d) => `${day(d)}, ${new Date(d).toLocaleTimeString("en-GB", { hour: "numeric", minute: "2-digit" })}`;
   let range = 30; // days shown on Overview
   const inPeriod = (list, key, from, to) => list.filter((x) => { const t = new Date(x[key]).getTime(); return t >= from && t < to; });
   const paid = (list) => list.filter((p) => p.status === "Paid").reduce((s, p) => s + p.amount, 0);
   const statusPill = (u) => u.status === "active" ? '<span class="pill Paid">Active</span>' : '<span class="pill Cancelled">Suspended</span>';
 
-  // Leads & sign-ins is one clean panel: underline tabs, a slim row of numbers, filters and search, then the list
-  const metric = (label, value, hint, tone) => `<div class="ix-metric"><span class="ix-metric-l"><i class="ix-dot ${tone}"></i>${label}</span><b>${value}</b><small>${hint}</small></div>`;
-  const chips = (list, cur, action) => `<div class="ix-chips" role="group">${list.map(([t, l, n]) => `<button type="button" class="ix-chip${t === cur ? " on" : ""}" data-action="${action}" data-tab="${t}" aria-pressed="${t === cur}">${l}${n == null ? "" : `<span>${n}</span>`}</button>`).join("")}</div>`;
+  // ---------- User interaction: Leads and Sign-ins share one look ----------
+  // Stat cards on top, then a card with tabs + search and one row per person: who, how to reach them, what they
+  // wanted, where things stand, and buttons to reply (WhatsApp first, since that's how people answer here).
+  const metric = (label, value, hint, tone, ico) => `<div class="lx-stat ${tone}"><span class="lx-stat-ico">${icon(ico)}</span><span class="lx-stat-t"><small>${label}</small><b>${value}</b><em>${hint}</em></span></div>`;
+  const chips = (list, cur, action) => `<div class="lx-tabs" role="group">${list.map(([t, l, n]) => `<button type="button" class="lx-tab${t === cur ? " on" : ""}" data-action="${action}" data-tab="${t}" aria-pressed="${t === cur}">${l}${n == null ? "" : `<span>${n}</span>`}</button>`).join("")}</div>`;
   const emptyState = (ico, title, text, extra = "") => `<div class="ix-empty"><span class="ix-empty-ico">${icon(ico)}</span><b>${title}</b><p>${text}</p>${extra}</div>`;
-  // Everything in one list, newest first: people who stopped during sign-up (Waiting or Contacted), new accounts
-  // and sign-ins. Someone who stopped and later signed up shows once, as the new account (their mobile number from
-  // the sign-up page is kept on that row).
-  const peopleBody = () => {
-    if (!ix.leads || !ix.signins) return '<div class="ix-loading">Loading…</div>';
-    const leadByEmail = new Map(ix.leads.map((l) => [l.email, l]));
-    const isNew = (x) => x.method === "signup" || x.method === "google-signup";
-    const rows = [
-      ...ix.leads.filter((l) => l.status !== "converted").map((l) => ({ type: "lead", at: l.updated_at, lead: l, email: l.email, name: l.name, business: l.business, phone: l.phone })),
-      ...ix.signins.map((x) => { const l = leadByEmail.get(x.email); return { type: isNew(x) ? "new" : "signin", at: x.created_at, sign: x, lead: l, email: x.email, name: x.name || l?.name || "", business: x.business || "", phone: l?.phone || "" }; }),
-    ].sort((a, b) => new Date(b.at) - new Date(a.at));
-    const week = Date.now() - 7 * 864e5, inWeek = (r) => new Date(r.at).getTime() >= week;
-    const count = (t) => rows.filter((r) => r.type === t).length;
-    const waiting = ix.leads.filter((l) => l.status === "waiting").length, contacted = ix.leads.filter((l) => l.status === "contacted").length;
-    const filters = [["all", "All", rows.length], ["lead", "Didn't finish", count("lead")], ["new", "Signed up", count("new")], ["signin", "Signed in", count("signin")]];
+  const pillTag = (label, tone) => `<span class="lx-pill ${tone}">${label}</span>`;
+  const contactPills = (phone, email) => `<div class="lx-contact">
+      ${phone ? `<a class="lx-chip" href="tel:${esc(phone)}" title="Call">${icon("phone")}${esc(phone)}</a>` : ""}
+      ${email ? `<a class="lx-chip" href="mailto:${esc(email)}" title="Email">${icon("mail")}<span>${esc(email)}</span></a>` : ""}
+      ${!phone && !email ? '<span class="muted small">No contact yet</span>' : ""}</div>`;
+  const lxRow = ({ who, sub, contact, what, status, at, acts, tone }) => `<article class="lx-row ${tone || ""}">
+      <div class="lx-who">${avatar(who)}<span><b>${esc(who)}</b><small>${esc(sub)}</small></span></div>
+      ${contact}
+      <div class="lx-what">${what}</div>
+      <div class="lx-state">${status}<small title="${esc(when(at))}">${ago(at)}</small></div>
+      <div class="lx-acts">${acts}</div>
+    </article>`;
+  const lxList = (rows, head) => `<div class="lx-list"><div class="lx-head"><span>${head[0]}</span><span>Contact</span><span>${head[1]}</span><span>Status</span><span></span></div>${rows}</div>`;
+  const waBtn = (href, name) => `<a class="btn btn-sm lx-wa" href="${href}" target="_blank" rel="noopener" aria-label="WhatsApp ${esc(name)}">${icon("chat")}WhatsApp</a>`;
+
+  // Sign-ins: people who started signing up (picked a plan, typed their details) but never finished.
+  // Saved from the sign-up page's last step; anyone who finishes later drops off this list.
+  const signinsBody = () => {
+    if (!ix.leads) return '<div class="ix-loading">Loading…</div>';
+    const open = ix.leads.filter((l) => l.status !== "converted");
+    const done = ix.leads.filter((l) => l.status === "converted").length;
+    const count = (st) => open.filter((l) => l.status === st).length;
+    const filters = [["all", "All", open.length], ["waiting", "Not contacted", count("waiting")], ["contacted", "Contacted", count("contacted")]];
     const show = filters.some(([k]) => k === ix.leadTab) ? ix.leadTab : "all";
     const q = ix.leadSearch.toLowerCase();
-    const list = rows.filter((r) => show === "all" || r.type === show).filter((r) => !q || (r.name + r.business + r.email + r.phone).toLowerCase().includes(q));
-    const what = (r) => {
-      if (r.type === "lead") { const [label, color] = r.lead.status === "contacted" ? ["Contacted", "blue"] : ["Didn't finish", "yellow"]; return `<span class="tag dot ${color}">${label}</span>`; }
-      return r.type === "new" ? `<span class="tag dot green">${METHOD[r.sign.method]}</span>` : `<span class="tag dot gray">${METHOD[r.sign.method] || "Signed in"}</span>`;
-    };
-    const details = (r) => {
-      if (r.type === "lead") {
-        const l = r.lead, bits = [l.plan ? planTag(l.plan) : "", tplName(l.template) ? `<span class="ix-d">${esc(tplName(l.template))}</span>` : ""].filter(Boolean).join(" ");
-        return `${bits || '<span class="muted">—</span>'}${l.reminded_at ? `<span class="sub">Reminder sent ${ago(l.reminded_at)}</span>` : ""}${l.note ? `<span class="sub ix-note" title="${esc(l.note)}">${icon("edit")}${esc(cut(l.note, 40))}</span>` : ""}`;
-      }
-      return `<span class="ix-d">${esc(r.sign.device || "Unknown device")}</span><span class="sub">${esc(r.sign.country || "Unknown country")}</span>`;
-    };
-    const actions = (r) => {
-      const l = r.lead, mail = l ? leadMail(l) : `mailto:${encodeURIComponent(r.email)}`, phone = r.phone;
-      return `<div class="ix-acts">
-        <a class="icon-btn" href="${mail}" title="Write an email" aria-label="Email ${esc(r.email)}">${icon("mail")}</a>
-        ${waNumber(phone) ? `<a class="icon-btn ix-wa" href="${leadWa(l || r)}" target="_blank" rel="noopener" title="Message on WhatsApp" aria-label="WhatsApp ${esc(phone)}">${icon("chat")}</a>` : ""}
-        ${r.type === "lead" ? `<button class="btn btn-sm" data-action="lead-remind" data-id="${l.id}">${icon("send")}Remind</button>
-          <button class="icon-btn" data-action="lead-edit" data-id="${l.id}" title="Status and note" aria-label="Status and note for ${esc(r.email)}">${icon("edit")}</button>
-          <button class="icon-btn danger" data-action="lead-delete" data-id="${l.id}" title="Remove" aria-label="Remove ${esc(r.email)}">${icon("trash")}</button>` : ""}
-      </div>`;
-    };
-    const row = (r) => `<tr>
-      <td><span class="t-title">${avatar(r.business || r.name || r.email)}<span>${esc(r.name || r.business || "No name yet")}<span class="sub">${esc(r.business && r.name ? r.business : r.type === "lead" ? "No business name" : "")}</span></span></span></td>
-      <td><a class="ix-contact" href="mailto:${esc(r.email)}">${esc(r.email)}</a>${phone(r)}</td>
-      <td>${what(r)}</td>
-      <td>${details(r)}</td>
-      <td class="muted">${ago(r.at)}<span class="sub">${when(r.at)}</span></td>
-      <td class="t-actions">${actions(r)}</td></tr>`;
-    const phone = (r) => r.phone ? `<span class="sub"><a class="ix-contact" href="tel:${esc(r.phone)}">${esc(r.phone)}</a></span>` : "";
-    const body = !rows.length
-      ? emptyState("user", "Nobody yet", "People who start signing up, new accounts and every sign-in show up here, newest first.",
-        '<a class="btn btn-sm" href="/signup" target="_blank" rel="noopener">' + icon("external") + "See the sign-up page</a>")
-      : !list.length ? emptyState("search", "Nobody here", q ? "No one matches your search." : "Nothing of this kind yet.")
-      : `<div class="table-wrap"><table class="table ix-table" style="min-width:1040px">
-          <thead><tr><th>Person</th><th>Contact</th><th>What happened</th><th>Details</th><th>When</th><th class="t-actions"></th></tr></thead>
-          <tbody>${list.map(row).join("")}</tbody></table></div>`;
-    return `<div class="ix-metrics">
-        ${metric("Waiting", waiting, "Didn't finish, not contacted", "amber")}
-        ${metric("Contacted", contacted, "You reached out", "blue")}
-        ${metric("New accounts", rows.filter((r) => r.type === "new" && inWeek(r)).length, "Last 7 days", "green")}
-        ${metric("Sign-ins", rows.filter((r) => r.type === "signin" && inWeek(r)).length, "Last 7 days", "gray")}
+    const list = open.filter((l) => show === "all" || l.status === show).filter((l) => !q || (l.name + l.business + l.email + l.phone).toLowerCase().includes(q));
+    const week = Date.now() - 7 * 864e5;
+    const row = (l) => lxRow({
+      who: l.name || l.email.split("@")[0], sub: l.business || "No business name", tone: l.status === "waiting" ? "hot" : "",
+      contact: contactPills(l.phone, l.email),
+      what: `<div class="lx-tags">${l.plan ? planTag(l.plan) : ""}${l.billing ? `<span class="lx-soft">${l.billing === "yearly" ? "Yearly" : "Monthly"}</span>` : ""}${tplName(l.template) ? `<span class="lx-soft">${icon("layout")}${esc(tplName(l.template))}</span>` : ""}${!l.plan && !tplName(l.template) ? '<span class="muted small">Didn\'t pick a plan</span>' : ""}</div>
+        ${l.reminded_at ? `<small class="lx-sub">${icon("send")}Reminder sent ${ago(l.reminded_at)}</small>` : ""}
+        ${l.note ? `<small class="lx-note" title="${esc(l.note)}">${icon("edit")}${esc(cut(l.note, 60))}</small>` : ""}`,
+      status: l.status === "contacted" ? pillTag("Contacted", "blue") : pillTag("Not contacted", "amber"),
+      at: l.updated_at,
+      acts: `${waNumber(l.phone) ? waBtn(leadWa(l), l.name || l.email) : ""}
+        <a class="icon-btn" href="${leadMail(l)}" title="Write an email" aria-label="Email ${esc(l.email)}">${icon("mail")}</a>
+        <button class="icon-btn" data-action="lead-remind" data-id="${l.id}" title="Send the reminder email" aria-label="Send reminder to ${esc(l.email)}">${icon("send")}</button>
+        <button class="btn btn-sm" data-action="lead-edit" data-id="${l.id}">${icon("edit")}Update</button>
+        <button class="icon-btn danger" data-action="lead-delete" data-id="${l.id}" title="Remove" aria-label="Remove ${esc(l.email)}">${icon("trash")}</button>`,
+    });
+    const body = !open.length
+      ? emptyState("cart", "No one is stuck right now", "When someone picks a plan on the sign-up page but leaves before creating their account, they show up here with their mobile number and email.",
+        `<a class="btn btn-sm" href="/signup" target="_blank" rel="noopener">${icon("external")}See the sign-up page</a>`)
+      : !list.length ? emptyState("search", "Nobody here", q ? "No one matches your search." : "No one with this status.")
+      : lxList(list.map(row).join(""), ["Person", "What they wanted"]);
+    return `<div class="lx-stats">
+        ${metric("Not contacted", count("waiting"), "Reach out to them first", "amber", "alert")}
+        ${metric("Contacted", count("contacted"), "You already reached out", "blue", "chat")}
+        ${metric("New this week", open.filter((l) => new Date(l.created_at).getTime() >= week).length, "Last 7 days", "purple", "calendar")}
+        ${metric("Came back", done, "Finished signing up later", "green", "check")}
       </div>
-      <div class="ix-toolbar">${chips(filters, show, "lead-tab")}${searchBox("lead-search", ix.leadSearch, "Search name, email, mobile")}</div>
-      ${body}
-      <div class="ix-foot">${icon("info")}<span><b>Didn't finish</b> is saved from the last step of the sign-up page as people type. Anyone who finishes shows up once, as a new account.</span></div>`;
+      <div class="card lx-panel">
+        <div class="lx-toolbar">${chips(filters, show, "lead-tab")}${searchBox("lead-search", ix.leadSearch, "Search name, email, mobile")}</div>
+        ${body}
+        <div class="ix-foot">${icon("info")}<span>Saved from the sign-up page's last step as people type. Message them on WhatsApp, then press <b>Update</b> to mark them contacted and keep a note.</span></div>
+      </div>`;
   };
 
-  // ---------- Custom Website: orders from the /custom-website form ----------
-  const CW_STATUS = { new: ["New", "yellow"], contacted: ["Contacted", "blue"], paid: ["Paid · customer", "green"], cancelled: ["Cancelled", "gray"] };
+  // ---------- Leads: orders from the Custom Website page's form ----------
+  const CW_STATUS = { new: ["New", "amber"], contacted: ["Contacted", "blue"], paid: ["Paid · customer", "green"], cancelled: ["Cancelled", "gray"] };
   const cwWa = (r) => `https://wa.me/${waNumber(r.phone)}?text=${encodeURIComponent(`Assalamu Alaikum ${r.name}! Shopilier theke bolchi. Apnar Custom Website order peyechi, details niye kotha bolte chai.`)}`;
   const customBody = () => {
     if (!ix.custom) return '<div class="ix-loading">Loading…</div>';
@@ -230,36 +230,34 @@ export const start = () => {
     const q = ix.cwSearch.toLowerCase();
     const list = all.filter((r) => show === "all" || r.status === show)
       .filter((r) => !q || (r.name + r.business + r.phone + r.email + r.details).toLowerCase().includes(q));
-    const tagOf = (r) => { const [l, c] = CW_STATUS[r.status] || CW_STATUS.new; return `<span class="tag dot ${c}">${l}</span>`; };
-    const row = (r) => `<tr>
-      <td><span class="t-title">${avatar(r.business || r.name)}<span>${esc(r.name)}<span class="sub">${esc(r.business || "No business name")}</span></span></span></td>
-      <td><a class="ix-contact" href="tel:${esc(r.phone)}">${esc(r.phone)}</a>${r.email ? `<span class="sub"><a class="ix-contact" href="mailto:${esc(r.email)}">${esc(r.email)}</a></span>` : ""}</td>
-      <td>${r.details ? `<span class="ix-d cw-msg" title="${esc(r.details)}">${esc(cut(r.details, 70))}</span>` : '<span class="muted">—</span>'}${r.note ? `<span class="sub ix-note" title="${esc(r.note)}">${icon("edit")}${esc(cut(r.note, 40))}</span>` : ""}</td>
-      <td>${tagOf(r)}</td>
-      <td class="muted">${ago(r.created_at)}<span class="sub">${when(r.created_at)}</span></td>
-      <td class="t-actions"><div class="ix-acts">
-        ${waNumber(r.phone) ? `<a class="icon-btn ix-wa" href="${cwWa(r)}" target="_blank" rel="noopener" title="Message on WhatsApp" aria-label="WhatsApp ${esc(r.name)}">${icon("chat")}</a>` : ""}
+    const row = (r) => { const [label, tone] = CW_STATUS[r.status] || CW_STATUS.new; return lxRow({
+      who: r.name, sub: r.business || "No business name", tone: r.status === "new" ? "hot" : "",
+      contact: contactPills(r.phone, r.email),
+      what: `${r.details ? `<p class="lx-msg" title="${esc(r.details)}">${esc(r.details)}</p>` : '<span class="muted small">No message</span>'}
+        ${r.note ? `<small class="lx-note" title="${esc(r.note)}">${icon("edit")}${esc(cut(r.note, 60))}</small>` : ""}`,
+      status: pillTag(label, tone), at: r.created_at,
+      acts: `${waNumber(r.phone) ? waBtn(cwWa(r), r.name) : ""}
         <a class="icon-btn" href="tel:${esc(r.phone)}" title="Call" aria-label="Call ${esc(r.name)}">${icon("phone")}</a>
         <button class="btn btn-sm" data-action="cw-edit" data-id="${r.id}">${icon("edit")}Update</button>
-        <button class="icon-btn danger" data-action="cw-delete" data-id="${r.id}" title="Remove" aria-label="Remove ${esc(r.name)}">${icon("trash")}</button>
-      </div></td></tr>`;
+        <button class="icon-btn danger" data-action="cw-delete" data-id="${r.id}" title="Remove" aria-label="Remove ${esc(r.name)}">${icon("trash")}</button>`,
+    }); };
     const body = !all.length
-      ? emptyState("globe", "No orders yet", "Orders from the Custom Website page's form show up here, newest first.",
-        '<a class="btn btn-sm" href="/custom-website" target="_blank" rel="noopener">' + icon("external") + "See the Custom Website page</a>")
+      ? emptyState("globe", "No leads yet", "Everyone who sends the form on the Custom Website page shows up here, newest first.",
+        `<a class="btn btn-sm" href="/custom-website" target="_blank" rel="noopener">${icon("external")}See the Custom Website page</a>`)
       : !list.length ? emptyState("search", "Nothing here", q ? "No one matches your search." : "Nothing with this status yet.")
-      : `<div class="table-wrap"><table class="table ix-table" style="min-width:980px">
-          <thead><tr><th>Person</th><th>Contact</th><th>Message</th><th>Status</th><th>Received</th><th class="t-actions"></th></tr></thead>
-          <tbody>${list.map(row).join("")}</tbody></table></div>`;
+      : lxList(list.map(row).join(""), ["Person", "Their message"]);
     const sold = count("paid");
-    return `<div class="ix-metrics">
-        ${metric("New", count("new"), "Waiting for you to reply", "amber")}
-        ${metric("Contacted", count("contacted"), "You reached out", "blue")}
-        ${metric("Customers", sold, `${taka(sold * (db.plans.custom?.price || 9070))} sold`, "green")}
-        ${metric("All orders", all.length, "From the order form", "gray")}
+    return `<div class="lx-stats">
+        ${metric("New", count("new"), "Waiting for your reply", "amber", "bell")}
+        ${metric("Contacted", count("contacted"), "You reached out", "blue", "chat")}
+        ${metric("Customers", sold, `${taka(sold * (db.plans.custom?.price || 9070))} sold`, "green", "money")}
+        ${metric("All leads", all.length, "From the form", "purple", "globe")}
       </div>
-      <div class="ix-toolbar">${chips(filters, show, "cw-tab")}${searchBox("cw-search", ix.cwSearch, "Search name, mobile, business")}</div>
-      ${body}
-      <div class="ix-foot">${icon("info")}<span>When someone pays, mark them <b>Paid · customer</b>, then put their account on <b>Custom Website</b> in <b>Users → Edit details</b>. Their website design is then locked in their dashboard (protected by the developer).</span></div>`;
+      <div class="card lx-panel">
+        <div class="lx-toolbar">${chips(filters, show, "cw-tab")}${searchBox("cw-search", ix.cwSearch, "Search name, mobile, business")}</div>
+        ${body}
+        <div class="ix-foot">${icon("info")}<span>When someone pays, mark them <b>Paid · customer</b>, then put their account on <b>Custom Website</b> in <b>Users → Edit details</b>.</span></div>
+      </div>`;
   };
   // ---------- Add user (Users page): an account made here, who signs in with their email or username ----------
   const signinUrl = () => `${location.origin}/signin`;
@@ -314,11 +312,11 @@ export const start = () => {
         <div class="field"><label for="acct-username">Username</label><div class="acct-at"><span>@</span><input class="input" id="acct-username" name="username" maxlength="30" required autocomplete="off" spellcheck="false" autocapitalize="none" placeholder="rahim.fashion"></div>
           <small class="acct-hint">3–30 characters: letters, numbers, dots, dashes and underscores.</small></div>
         ${pwField("Password", "Press Generate for a strong password, or type your own.", true)}
-        <div class="row">
+        <div class="row" style="grid-template-columns:1fr">
           <div class="field"><label for="acct-plan">Plan</label><select class="select" id="acct-plan" name="plan">${plans.map((id) => `<option value="${id}"${id === "starter" ? " selected" : ""}>${esc(planName(id))} — ${priceText(db.plans[id])}</option>`).join("")}</select></div>
-          <div class="field"><label for="acct-free">Free time</label><select class="select" id="acct-free" name="freeMonths">${FREE_OPTIONS.map(([n, l]) => `<option value="${n}">${l}</option>`).join("")}</select></div>
         </div>
-        <p class="acct-hint" id="acct-free-note" aria-live="polite"></p>`,
+        ${freePicker()}
+        <p class="ft-note" id="acct-free-note" aria-live="polite"></p>`,
       onOpen: (form) => {
         wirePw(form);
         const user = form.elements.username;
@@ -335,7 +333,7 @@ export const start = () => {
           const end = new Date(); end.setMonth(end.getMonth() + n);
           note.innerHTML = p.oneTime ? "Custom Website is one payment; free time doesn't change it." : n < 0 ? "<b>Free for life</b> — this account never pays." : n ? `Free until <b>${day(end.toISOString())}</b>, then ${priceText(p)}.` : `Pays ${priceText(p)} from today.`;
         };
-        form.elements.freeMonths.addEventListener("change", freeNote); form.elements.plan.addEventListener("change", freeNote); freeNote();
+        form.addEventListener("change", (e) => { if (e.target.name === "freeMonths" || e.target.name === "plan") freeNote(); }); freeNote();
       },
       onSubmit: (v, close, form) => {
         const username = v.username.toLowerCase().replace(/^@/, "");
@@ -737,26 +735,24 @@ export const start = () => {
     },
 
     // ---------- User interaction ----------
-    // Leads & sign-ins: one page with two views, Sign-up leads (people who started signing up but didn't finish)
-    // and Sign-in activity (who signed in or created an account). ?tab=signins opens the second.
-    people: {
-      title: "Leads & sign-ins",
-      render: () => `${head("Leads &amp; sign-ins", "Everyone who started signing up, created an account or signed in, newest first.",
-          `<a class="btn" href="#/emails">${icon("send")}Reminder email</a>`)}
-          <div class="card ix-panel">${peopleBody()}</div>
-        </div>`,
-      mount: () => { if (!fresh30("leads")) loadLeads(); if (!fresh30("signins")) loadSignins(); },
-    },
-
-
-    // Custom Website: orders from the /custom-website form
-    custom: {
-      title: "Custom website",
-      render: () => `${head("Custom website", "Orders from the Custom Website page (৳9,070). Reply on WhatsApp, then update the status.",
-          `<a class="btn" href="/custom-website" target="_blank" rel="noopener">${icon("external")}Open the page</a>`)}
-          <div class="card ix-panel">${customBody()}</div>
+    // Leads: everyone who sent the Custom Website page's form
+    leads: {
+      title: "Leads",
+      render: () => `${head("Leads", "People who sent the Custom Website form (৳9,070). Reply on WhatsApp, then update their status.",
+          `<a class="btn" href="/custom-website" target="_blank" rel="noopener">${icon("external")}Open the form page</a>`)}
+          ${customBody()}
         </div>`,
       mount: () => { if (!fresh30("custom")) loadCustom(); },
+    },
+
+    // Sign-ins: people who tried to sign up for a plan but left before finishing
+    signins: {
+      title: "Sign-ins",
+      render: () => `${head("Sign-ins", "People who picked a plan and started signing up but didn't finish. Contact them and help them complete it.",
+          `<a class="btn" href="#/emails">${icon("send")}Reminder email</a>`)}
+          ${signinsBody()}
+        </div>`,
+      mount: () => { if (!fresh30("leads")) loadLeads(); },
     },
 
     // Email automation, made for a first-time setup: a numbered checklist (Resend account, domain, API key pasted
@@ -953,10 +949,8 @@ export const start = () => {
       <div class="field"><label>Billing</label><select class="select" name="billing"><option value="monthly">Monthly</option><option value="yearly"${u?.billing === "yearly" ? " selected" : ""}>Yearly</option></select></div></div>
       <div class="row"><div class="field"><label>Template</label><select class="select" name="template">${db.templates.map((t) => `<option value="${t.id}"${u?.template === t.id ? " selected" : ""}>${esc(t.name)}</option>`).join("")}</select></div>
       <div class="field"><label>Status</label><select class="select" name="status"><option value="active">Active</option><option value="suspended"${u?.status === "suspended" ? " selected" : ""}>Suspended</option></select></div></div>
-      <div class="field"><label>Free time</label><select class="select" name="freeMonths">
-        <option value="">${u && isFree(u) ? `Keep — ${freeText(u)}` : "Keep — no free time"}</option>
-        ${u && isFree(u) ? '<option value="0">End the free time now (pays from today)</option>' : ""}
-        ${FREE_OPTIONS.slice(1).map(([n, l]) => `<option value="${n}">${n > 0 ? l.replace(" free,", " free from today,") : l}</option>`).join("")}</select></div>`,
+      ${freePicker(u && isFree(u) ? (lifetime(u) ? "Free for life" : `Free until ${day(u.freeUntil)}`) : "No free time")}
+      <p class="ft-note">New free time starts from today.</p>`,
     submit: u ? "Save changes" : "Add user",
     onSubmit: (v) => {
       if (!u) return;
@@ -1121,7 +1115,7 @@ export const start = () => {
     },
     "lead-delete": async (el) => {
       const l = (ix.leads || []).find((x) => x.id === el.dataset.id);
-      if (!l || !(await confirm("Remove from the list?", `${l.email} will be removed from Sign-up leads. If they type their details again, they come back.`, "Remove"))) return;
+      if (!l || !(await confirm("Remove from the list?", `${l.email} will be removed from Sign-ins. If they type their details again, they come back.`, "Remove"))) return;
       try {
         await sendJson(`/master-admin/api/leads/${encodeURIComponent(l.id)}`, "DELETE");
         ix.leads = ix.leads.filter((x) => x !== l); leadBadge(); go(); toast("Removed");
@@ -1293,15 +1287,15 @@ export const start = () => {
   save(KEY, db);
   chrome();
   if (location.hash === "#/settings") { history.replaceState(null, "", "#/overview"); setTimeout(() => openSettings(), 0); }
-  // The old addresses of the two pages now open Leads & sign-ins
-  const legacy = { "#/leads": "#/people", "#/signins": "#/people", "#/people?tab=signins": "#/people" };
+  // Old addresses: Custom website is now Leads, Leads & sign-ins is now Sign-ins
+  const legacy = { "#/custom": "#/leads", "#/people": "#/signins", "#/people?tab=signins": "#/signins" };
   const fixHash = () => { if (legacy[location.hash]) history.replaceState(null, "", legacy[location.hash]); };
   fixHash();
   window.addEventListener("hashchange", () => { if (legacy[location.hash]) { fixHash(); go(); } });
   rerender = router(routes, "overview");
   loadUsers();
-  // The Sign-up leads count in the sidebar
-  if (!location.hash.startsWith("#/people")) loadLeads();
-  // New Custom Website orders, for the sidebar count
-  if (!location.hash.startsWith("#/custom")) loadCustom();
+  // The Sign-ins count in the sidebar (people not contacted yet)
+  if (!location.hash.startsWith("#/signins")) loadLeads();
+  // The Leads count in the sidebar (new Custom Website orders)
+  if (!location.hash.startsWith("#/leads")) loadCustom();
 };

@@ -1,6 +1,6 @@
 // The master admin shell (/master-admin): users, messages, templates, payments, plans and activity, then
-// User interaction: leads & sign-ins (unfinished sign-ups and sign-in activity on one page), Custom Website orders,
-// and email automation. Users has an Add user button (email, username and password).
+// User interaction: Leads (Custom Website form) and Sign-ins (people who started signing up for a plan but left).
+// Email automation sits above Settings. Users has an Add user button (email, username, password and free time).
 import Icon from "@/components/Icon";
 
 export default function MasterShell() {
@@ -19,11 +19,11 @@ export default function MasterShell() {
         </nav>
         <div className="side-group ix-group" role="group" aria-labelledby="ix-head">
           <div className="side-label" id="ix-head">User interaction</div>
-          <a className="nav-item" data-route="people" href="#/people"><Icon name="user" />Leads &amp; sign-ins<span className="count" id="count-leads" /></a>
-          <a className="nav-item" data-route="custom" href="#/custom"><Icon name="globe" />Custom website<span className="count" id="count-custom" /></a>
-          <a className="nav-item" data-route="emails" href="#/emails"><Icon name="send" />Email automation</a>
+          <a className="nav-item" data-route="leads" href="#/leads"><Icon name="globe" />Leads<span className="count hot" id="count-leads" /></a>
+          <a className="nav-item" data-route="signins" href="#/signins"><Icon name="cart" />Sign-ins<span className="count hot" id="count-signins" /></a>
         </div>
         <div className="side-foot">
+          <a className="nav-item" data-route="emails" href="#/emails"><Icon name="send" />Email automation</a>
           <a className="nav-item" data-route="settings" href="#/settings"><Icon name="settings" />Settings</a>
         </div>
       </aside>
