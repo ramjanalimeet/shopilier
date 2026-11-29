@@ -157,7 +157,8 @@ export const start = () => {
   // ---------- User interaction: Leads and Sign-ins share one look ----------
   // Stat cards on top, then a card with tabs + search and one row per person: who, how to reach them, what they
   // wanted, where things stand, and buttons to reply (WhatsApp first, since that's how people answer here).
-  const metric = (label, value, hint, tone, ico) => `<div class="lx-stat ${tone}"><span class="lx-stat-ico">${icon(ico)}</span><span class="lx-stat-t"><small>${label}</small><b>${value}</b><em>${hint}</em></span></div>`;
+  // Slim stat cards: icon, number, then label and hint, so the list below gets the room
+  const metric = (label, value, hint, tone, ico) => `<div class="lx-stat ${tone}" title="${esc(hint)}"><span class="lx-stat-ico">${icon(ico)}</span><b>${value}</b><span class="lx-stat-t"><small>${label}</small><em>${hint}</em></span></div>`;
   const chips = (list, cur, action) => `<div class="lx-tabs" role="group">${list.map(([t, l, n]) => `<button type="button" class="lx-tab${t === cur ? " on" : ""}" data-action="${action}" data-tab="${t}" aria-pressed="${t === cur}">${l}${n == null ? "" : `<span>${n}</span>`}</button>`).join("")}</div>`;
   const emptyState = (ico, title, text, extra = "") => `<div class="ix-empty"><span class="ix-empty-ico">${icon(ico)}</span><b>${title}</b><p>${text}</p>${extra}</div>`;
   const pillTag = (label, tone) => `<span class="lx-pill ${tone}">${label}</span>`;
@@ -165,7 +166,8 @@ export const start = () => {
       ${phone ? `<a class="lx-chip" href="tel:${esc(phone)}" title="Call">${icon("phone")}${esc(phone)}</a>` : ""}
       ${email ? `<a class="lx-chip" href="mailto:${esc(email)}" title="Email">${icon("mail")}<span>${esc(email)}</span></a>` : ""}
       ${!phone && !email ? '<span class="muted small">No contact yet</span>' : ""}</div>`;
-  const lxRow = ({ who, sub, contact, what, status, at, acts, tone }) => `<article class="lx-row ${tone || ""}">
+  // Clicking anywhere on a row (not on its links or buttons) opens Update for that person
+  const lxRow = ({ who, sub, contact, what, status, at, acts, tone, open, id }) => `<article class="lx-row ${tone || ""}" data-open="${open}" data-id="${id}" title="Click to update">
       <div class="lx-who">${avatar(who)}<span><b>${esc(who)}</b><small>${esc(sub)}</small></span></div>
       ${contact}
       <div class="lx-what">${what}</div>
@@ -182,12 +184,13 @@ export const start = () => {
     const open = ix.leads.filter((l) => l.status !== "converted");
     const done = ix.leads.filter((l) => l.status === "converted").length;
     const count = (st) => open.filter((l) => l.status === st).length;
-    const filters = [["all", "All", open.length], ["waiting", "Not contacted", count("waiting")], ["contacted", "Contacted", count("contacted")]];
+    const filters = [["waiting", "Not contacted", count("waiting")], ["contacted", "Contacted", count("contacted")], ["all", "All", open.length]];
     const show = filters.some(([k]) => k === ix.leadTab) ? ix.leadTab : "all";
     const q = ix.leadSearch.toLowerCase();
     const list = open.filter((l) => show === "all" || l.status === show).filter((l) => !q || (l.name + l.business + l.email + l.phone).toLowerCase().includes(q));
     const week = Date.now() - 7 * 864e5;
     const row = (l) => lxRow({
+      open: "lead-edit", id: l.id,
       who: l.name || l.email.split("@")[0], sub: l.business || "No business name", tone: l.status === "waiting" ? "hot" : "",
       contact: contactPills(l.phone, l.email),
       what: `<div class="lx-tags">${l.plan ? planTag(l.plan) : ""}${l.billing ? `<span class="lx-soft">${l.billing === "yearly" ? "Yearly" : "Monthly"}</span>` : ""}${tplName(l.template) ? `<span class="lx-soft">${icon("layout")}${esc(tplName(l.template))}</span>` : ""}${!l.plan && !tplName(l.template) ? '<span class="muted small">Didn\'t pick a plan</span>' : ""}</div>
@@ -224,12 +227,13 @@ export const start = () => {
   const customBody = () => {
     if (!ix.custom) return '<div class="ix-loading">Loading…</div>';
     const all = ix.custom, count = (st) => all.filter((r) => r.status === st).length;
-    const filters = [["all", "All", all.length], ["new", "New", count("new")], ["contacted", "Contacted", count("contacted")], ["paid", "Customers", count("paid")], ["cancelled", "Cancelled", count("cancelled")]];
+    const filters = [["new", "New", count("new")], ["contacted", "Contacted", count("contacted")], ["paid", "Customers", count("paid")], ["cancelled", "Cancelled", count("cancelled")], ["all", "All", all.length]];
     const show = filters.some(([k]) => k === ix.cwTab) ? ix.cwTab : "all";
     const q = ix.cwSearch.toLowerCase();
     const list = all.filter((r) => show === "all" || r.status === show)
       .filter((r) => !q || (r.name + r.business + r.phone + r.email + r.details).toLowerCase().includes(q));
     const row = (r) => { const [label, tone] = CW_STATUS[r.status] || CW_STATUS.new; return lxRow({
+      open: "cw-edit", id: r.id,
       who: r.name, sub: r.business || "No business name", tone: r.status === "new" ? "hot" : "",
       contact: contactPills(r.phone, r.email),
       what: `${r.details ? `<p class="lx-msg" title="${esc(r.details)}">${esc(r.details)}</p>` : '<span class="muted small">No message</span>'}
@@ -748,20 +752,14 @@ export const start = () => {
     // Leads: everyone who sent the Custom Website page's form
     leads: {
       title: "Leads",
-      render: () => `${head("Leads", "People who sent the Custom Website form (৳9,070). Reply on WhatsApp, then update their status.",
-          `<a class="btn" href="/custom-website" target="_blank" rel="noopener">${icon("external")}Open the form page</a>`)}
-          ${customBody()}
-        </div>`,
+      render: () => `<div class="page lx-page">${customBody()}</div>`,
       mount: () => { if (!fresh30("custom")) loadCustom(); },
     },
 
     // Sign-ins: people who tried to sign up for a plan but left before finishing
     signins: {
       title: "Sign-ins",
-      render: () => `${head("Sign-ins", "People who picked a plan and started signing up but didn't finish. Contact them and help them complete it.",
-          `<a class="btn" href="#/emails">${icon("send")}Reminder email</a>`)}
-          ${signinsBody()}
-        </div>`,
+      render: () => `<div class="page lx-page">${signinsBody()}</div>`,
       mount: () => { if (!fresh30("leads")) loadLeads(); },
     },
 
@@ -1283,6 +1281,8 @@ export const start = () => {
 
   const view = document.getElementById("view");
   view.addEventListener("click", (e) => {
+    const row = e.target.closest(".lx-row[data-open]");
+    if (row && !e.target.closest("a, button, input")) { actions[row.dataset.open]({ dataset: { id: row.dataset.id } }); return; }
     const el = e.target.closest("[data-action]");
     if (!el || el.tagName === "INPUT") return;
     const fn = actions[el.dataset.action];
