@@ -41,7 +41,16 @@ export default function MobileCta() {
   const tab = visible ? 0 : -1;
   return (
     <div className={"m-cta" + (visible ? " show" : "")} aria-hidden={!visible}>
-      {signedIn ? (
+      {pathname === "/custom-website" ? (
+        // The Custom Website page: its own price and order form
+        <>
+          <a className="m-cta-offer bn" href="#samples" tabIndex={tab}>
+            <span className="m-cta-price"><b>৳9,070</b> একবার</span>
+            <span className="m-cta-perks"><i aria-hidden="true" />ডোমেইন ও হোস্টিং সহ</span>
+          </a>
+          <a className="m-cta-main bn" href="#order" tabIndex={tab}>অর্ডার করুন<span aria-hidden="true">→</span></a>
+        </>
+      ) : signedIn ? (
         <a className="m-cta-main" href="/admin" tabIndex={tab}>Open your dashboard<span aria-hidden="true">→</span></a>
       ) : (
         <>

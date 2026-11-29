@@ -143,6 +143,9 @@ export const Dash = (() => {
     business: { name: "Business", price: 549, pages: null, products: 100, staff: 10, domain: true, freeDomain: true, support: true, blurb: "For growing businesses" },
     pro: { name: "Pro", price: 2499, pages: null, products: null, staff: null, domain: true, freeDomain: true, support: true, blurb: "Everything unlimited" },
   });
+  // Custom Website: one payment, a website made by the Shopilier team (see /custom-website). Only the master dashboard
+  // puts an account on it. Everything is unlimited, and the website's design is changed only by the team.
+  const CUSTOM_PLAN = () => ({ name: "Custom Website", price: 9070, oneTime: true, pages: null, products: null, staff: null, domain: true, freeDomain: true, support: true, custom: true, blurb: "Designed for you by the Shopilier team" });
   // null means unlimited
   const limitText = (n) => (n == null ? "Unlimited" : String(n));
   const withinLimit = (limit, count) => limit == null || count < limit;
@@ -288,5 +291,5 @@ export const Dash = (() => {
     return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 < 128;
   };
 
-  return { esc, taka, uid, day, daysAgo, initials, avatar, tag, load, save, remove, toast, dialog, confirm, router, bars, icon, hydrateIcons, delta, lineChart, TEMPLATES, CATEGORIES, PLANS, PIXELS, pixelLogo, normalizePixelId, trackingCode, limitText, withinLimit, siteHTML, isDark };
+  return { esc, taka, uid, day, daysAgo, initials, avatar, tag, load, save, remove, toast, dialog, confirm, router, bars, icon, hydrateIcons, delta, lineChart, TEMPLATES, CATEGORIES, PLANS, CUSTOM_PLAN, PIXELS, pixelLogo, normalizePixelId, trackingCode, limitText, withinLimit, siteHTML, isDark };
 })();

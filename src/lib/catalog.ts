@@ -40,3 +40,11 @@ export const GOOGLE_ERRORS: Record<string, string> = {
   google_off: "Google sign-in isn't set up yet. Please use your email and password.",
   signups_off: "New sign-ups are paused for now. Please try again later.",
 };
+
+// Custom Website (/custom-website): a website designed by the Shopilier team for one payment. The master dashboard
+// puts the customer's account on the "custom" plan; their dashboard works as usual, but the website's design is
+// changed only by the team. Mirrors Dash.CUSTOM_PLAN and CUSTOM_PRICE in custom-requests.ts.
+export const CUSTOM_WEBSITE = {
+  id: "custom", name: "Custom Website", price: 9070,
+  includes: ["Free domain", "3 months free hosting", "1 year free support", "Unlimited free revisions"],
+} as const;

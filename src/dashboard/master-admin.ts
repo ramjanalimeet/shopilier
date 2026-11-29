@@ -19,6 +19,8 @@ export const start = () => {
   const db = load(KEY, fresh);
   // Plans were restructured (the Free plan was retired and the limits changed): data saved by an older version gets the new plans
   if (!db.plans || db.plans.free || !db.plans.starter) db.plans = Dash.PLANS();
+  // Custom Website (one payment, made by the team) sits with the other plans
+  if (!db.plans.custom) db.plans.custom = Dash.CUSTOM_PLAN();
   // Older versions filled this browser with sample users, invoices and activity: clear them once
   if (db.v !== DATA_VERSION) {
     Object.assign(db, { v: DATA_VERSION, users: [], payments: [], activity: [] });
@@ -59,10 +61,13 @@ export const start = () => {
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !profileMenu.hidden) { toggleMenu(false); profileBtn.focus(); } });
 
   // ---------- Helpers ----------
-  const PLAN_COLOR = { starter: "green", business: "blue", pro: "purple" };
+  const PLAN_COLOR = { starter: "green", business: "blue", pro: "purple", custom: "orange" };
   const PAY_COLOR = { Paid: "green", Due: "yellow", Failed: "red" };
   const planName = (id) => (db.plans[id] || { name: id }).name;
-  const monthly = (u) => u.status === "active" ? (db.plans[u.plan]?.price || 0) : 0;
+  // Custom Website is paid once, so it isn't part of the monthly income
+  const oneTime = (id) => !!db.plans[id]?.oneTime;
+  const monthly = (u) => u.status === "active" && !oneTime(u.plan) ? (db.plans[u.plan]?.price || 0) : 0;
+  const priceText = (p) => (p.oneTime ? `${taka(p.price)} once` : p.price ? `${taka(p.price)}/mo` : "free");
   const mrr = () => db.users.reduce((s, u) => s + monthly(u), 0);
   const userById = (id) => db.users.find((u) => u.id === id);
   const head = (title, desc, actions = "") => `<div class="page"><div class="page-head"><div><h1>${title}</h1><p>${desc}</p></div><div class="page-actions">${actions}</div></div>`;
@@ -79,7 +84,7 @@ export const start = () => {
   // ---------- User interaction: data from the database ----------
   // Unfinished sign-ups, sign-in activity and email automation are loaded when their page opens (and again
   // after 30 seconds), then the page draws itself again with what came back.
-  const ix = { leads: null, signins: null, emails: null, at: {}, leadTab: "all", leadSearch: "", logTab: "all", setupOpen: false };
+  const ix = { leads: null, signins: null, emails: null, custom: null, at: {}, leadTab: "all", leadSearch: "", logTab: "all", setupOpen: false, cwTab: "all", cwSearch: "" };
   const getJson = async (url, opts) => {
     const res = await fetch(url, opts);
     const data = await res.json().catch(() => ({}));
@@ -94,6 +99,7 @@ export const start = () => {
       const data = await getJson(url);
       ix[k] = pick(data); ix.at[k] = Date.now();
       if (k === "leads") leadBadge();
+      if (k === "custom") customBadge();
       // Draw the page again when its data arrives (sign-up leads and sign-ins both live on Leads & sign-ins)
       const now = location.hash.replace(/^#\/?/, "").split("?")[0];
       if (now === (route === "leads" || route === "signins" ? "people" : route)) go();
@@ -102,6 +108,8 @@ export const start = () => {
   const loadLeads = () => loadIx("leads", "/master-admin/api/leads", (d) => d.leads, "leads");
   const loadSignins = () => loadIx("signins", "/master-admin/api/signins", (d) => d.signins, "signins");
   const loadEmails = () => loadIx("emails", "/master-admin/api/emails", (d) => d, "emails");
+  const loadCustom = () => loadIx("custom", "/master-admin/api/custom-requests", (d) => d.requests, "custom");
+  const customBadge = () => { const n = (ix.custom || []).filter((r) => r.status === "new").length; document.getElementById("count-custom").textContent = n || ""; };
   const cut = (t, n) => (t.length > n ? t.slice(0, n - 1) + "…" : t);
   const loadingCard = (text) => `<div class="card"><div class="card-body muted">${text}</div></div>`;
   const tplName = (id) => (db.templates.find((t) => t.id === id) || {}).name || "";
@@ -200,6 +208,65 @@ export const start = () => {
       <div class="ix-toolbar">${chips(filters, show, "lead-tab")}${searchBox("lead-search", ix.leadSearch, "Search name, email, mobile")}</div>
       ${body}
       <div class="ix-foot">${icon("info")}<span><b>Didn't finish</b> is saved from the last step of the sign-up page as people type. Anyone who finishes shows up once, as a new account.</span></div>`;
+  };
+
+  // ---------- Custom Website: orders and call bookings from /custom-website ----------
+  const CW_STATUS = { new: ["New", "yellow"], contacted: ["Contacted", "blue"], confirmed: ["Confirmed", "purple"], paid: ["Paid · customer", "green"], cancelled: ["Cancelled", "gray"] };
+  const CW_TYPES = { ecommerce: "E-commerce store", business: "Business website", landing: "Landing page", portfolio: "Portfolio", other: "Something else" };
+  const CW_VIA = { whatsapp: "WhatsApp call", phone: "Phone call", meet: "Google Meet" };
+  const CW_SLOTS = ["10:00", "11:00", "12:00", "15:00", "16:00", "17:00", "20:00", "21:00"];
+  const slotText = (t) => { const [h, m] = String(t || "").split(":").map(Number); return Number.isNaN(h) ? "" : `${((h + 11) % 12) + 1}:${String(m || 0).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`; };
+  const callDay = (d) => new Date(d + "T00:00:00").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+  const dhakaToday = () => new Date(Date.now() + 6 * 3600e3).toISOString().slice(0, 10);
+  const cwWa = (r) => `https://wa.me/${waNumber(r.phone)}?text=${encodeURIComponent(r.kind === "booking"
+    ? `Assalamu Alaikum ${r.name}! Shopilier theke bolchi. Apnar Custom Website call ${callDay(r.date)}, ${slotText(r.time)} e booked ache.`
+    : `Assalamu Alaikum ${r.name}! Shopilier theke bolchi. Apnar Custom Website order peyechi, details niye kotha bolte chai.`)}`;
+  const customBody = () => {
+    if (!ix.custom) return '<div class="ix-loading">Loading…</div>';
+    const all = ix.custom, today = dhakaToday();
+    const upcoming = all.filter((r) => r.kind === "booking" && r.status !== "cancelled" && r.status !== "paid" && r.date >= today).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+    const filters = [["all", "All", all.length], ["new", "New", all.filter((r) => r.status === "new").length], ["order", "Orders", all.filter((r) => r.kind === "order").length],
+      ["booking", "Calls", all.filter((r) => r.kind === "booking").length], ["paid", "Customers", all.filter((r) => r.status === "paid").length], ["cancelled", "Cancelled", all.filter((r) => r.status === "cancelled").length]];
+    const show = filters.some(([k]) => k === ix.cwTab) ? ix.cwTab : "all";
+    const q = ix.cwSearch.toLowerCase();
+    const list = all.filter((r) => show === "all" || (show === "order" || show === "booking" ? r.kind === show : r.status === show))
+      .filter((r) => !q || (r.name + r.business + r.phone + r.email + r.details + r.reference).toLowerCase().includes(q));
+    const tagOf = (r) => { const [l, c] = CW_STATUS[r.status] || CW_STATUS.new; return `<span class="tag dot ${c}">${l}</span>`; };
+    const what = (r) => r.kind === "booking"
+      ? `<span class="cw-kind call">${icon("calendar")}Call</span><span class="ix-d">${esc(callDay(r.date))}, ${esc(slotText(r.time))}</span><span class="sub">${esc(CW_VIA[r.call_via] || "Call")}${r.date < today ? " · past" : r.date === today ? " · today" : ""}</span>`
+      : `<span class="cw-kind order">${icon("cart")}Order</span><span class="ix-d">${esc(CW_TYPES[r.website_type] || "Website")}</span>${r.reference ? `<span class="sub">Likes: ${esc(cut(r.reference, 40))}</span>` : ""}`;
+    const row = (r) => `<tr>
+      <td><span class="t-title">${avatar(r.business || r.name)}<span>${esc(r.name)}<span class="sub">${esc(r.business || "No business name")}</span></span></span></td>
+      <td><a class="ix-contact" href="tel:${esc(r.phone)}">${esc(r.phone)}</a>${r.email ? `<span class="sub"><a class="ix-contact" href="mailto:${esc(r.email)}">${esc(r.email)}</a></span>` : ""}</td>
+      <td>${what(r)}</td>
+      <td>${tagOf(r)}${r.details ? `<span class="sub ix-note" title="${esc(r.details)}">${esc(cut(r.details, 46))}</span>` : ""}${r.note ? `<span class="sub ix-note" title="${esc(r.note)}">${icon("edit")}${esc(cut(r.note, 40))}</span>` : ""}</td>
+      <td class="muted">${ago(r.created_at)}<span class="sub">${when(r.created_at)}</span></td>
+      <td class="t-actions"><div class="ix-acts">
+        ${waNumber(r.phone) ? `<a class="icon-btn ix-wa" href="${cwWa(r)}" target="_blank" rel="noopener" title="Message on WhatsApp" aria-label="WhatsApp ${esc(r.name)}">${icon("chat")}</a>` : ""}
+        <a class="icon-btn" href="tel:${esc(r.phone)}" title="Call" aria-label="Call ${esc(r.name)}">${icon("phone")}</a>
+        <button class="btn btn-sm" data-action="cw-edit" data-id="${r.id}">${icon("edit")}Update</button>
+        <button class="icon-btn danger" data-action="cw-delete" data-id="${r.id}" title="Remove" aria-label="Remove ${esc(r.name)}">${icon("trash")}</button>
+      </div></td></tr>`;
+    const body = !all.length
+      ? emptyState("globe", "No orders or calls yet", "Orders and free call bookings from the Custom Website page show up here, newest first.",
+        '<a class="btn btn-sm" href="/custom-website" target="_blank" rel="noopener">' + icon("external") + "See the Custom Website page</a>")
+      : !list.length ? emptyState("search", "Nothing here", q ? "No one matches your search." : "Nothing of this kind yet.")
+      : `<div class="table-wrap"><table class="table ix-table" style="min-width:1080px">
+          <thead><tr><th>Person</th><th>Contact</th><th>Request</th><th>Status</th><th>Received</th><th class="t-actions"></th></tr></thead>
+          <tbody>${list.map(row).join("")}</tbody></table></div>`;
+    const sold = all.filter((r) => r.status === "paid").length;
+    return `<div class="ix-metrics">
+        ${metric("New", all.filter((r) => r.status === "new").length, "Waiting for you to reply", "amber")}
+        ${metric("Upcoming calls", upcoming.length, upcoming[0] ? `Next: ${callDay(upcoming[0].date)}, ${slotText(upcoming[0].time)}` : "No calls booked", "blue")}
+        ${metric("Orders", all.filter((r) => r.kind === "order").length, "From the order form", "gray")}
+        ${metric("Customers", sold, `${taka(sold * (db.plans.custom?.price || 9070))} sold`, "green")}
+      </div>
+      ${upcoming.length ? `<div class="cw-upcoming">${upcoming.slice(0, 4).map((r) => `<button type="button" class="cw-up" data-action="cw-edit" data-id="${r.id}">
+          <span class="cw-up-date"><b>${new Date(r.date + "T00:00:00").getDate()}</b>${new Date(r.date + "T00:00:00").toLocaleDateString("en-GB", { month: "short" })}</span>
+          <span class="cw-up-t"><b>${esc(r.name)}</b><small>${r.date === today ? "Today" : esc(callDay(r.date))} · ${esc(slotText(r.time))} · ${esc(CW_VIA[r.call_via] || "Call")}</small></span>${tagOf(r)}</button>`).join("")}</div>` : ""}
+      <div class="ix-toolbar">${chips(filters, show, "cw-tab")}${searchBox("cw-search", ix.cwSearch, "Search name, mobile, business")}</div>
+      ${body}
+      <div class="ix-foot">${icon("info")}<span>When someone pays, mark them <b>Paid · customer</b>, then put their account on <b>Custom Website</b> in <b>Users → Edit details</b>. Their website design is then locked in their dashboard (protected by the developer).</span></div>`;
   };
   // ---------- Email automation: the parts of the page ----------
   const verifiedDomains = () => (ix.emails.connected.domains || []).filter((d) => d.status === "verified").map((d) => d.name);
@@ -340,7 +407,7 @@ export const start = () => {
             </div>
             <div class="home-side">
               <div class="card"><div class="card-head"><span class="card-title">Users by plan</span><a class="link" href="#/plans">Plans</a></div>
-                <div class="card-body">${byPlan.map(([id, n]) => `<div class="meter"><div class="meter-top"><span>${planTag(id)}</span><span class="muted">${n} users · ${taka(n * db.plans[id].price)}/mo</span></div><div class="progress"><i style="width:${(n / Math.max(1, db.users.length)) * 100}%"></i></div></div>`).join("")}</div></div>
+                <div class="card-body">${byPlan.map(([id, n]) => `<div class="meter"><div class="meter-top"><span>${planTag(id)}</span><span class="muted">${n} users · ${taka(n * db.plans[id].price)}${oneTime(id) ? " once" : "/mo"}</span></div><div class="progress"><i style="width:${(n / Math.max(1, db.users.length)) * 100}%"></i></div></div>`).join("")}</div></div>
               <div class="card"><div class="card-head"><span class="card-title">Most used templates</span><a class="link" href="#/templates">Manage</a></div>
                 <div class="card-body"><ul class="top-list">${topTpl.map((t) => `<li><span class="top-img" style="background:linear-gradient(135deg,${esc(t.bg)} 50%,${esc(t.accent)} 50%)"></span><span class="t"><b>${esc(t.name)}</b><span>${esc(t.category)}</span></span><span class="v">${t.uses} sites</span></li>`).join("")}</ul></div></div>
               <div class="card"><div class="card-head"><span class="card-title">Recent activity</span><a class="link" href="#/activity">All</a></div>
@@ -377,11 +444,11 @@ export const start = () => {
               <tbody>${list.length ? list.map((u) => `
                 <tr>
                   <td><button class="t-title" data-action="open-user" data-id="${u.id}">${avatar(u.business)}<span>${esc(u.business)}<span class="sub">${esc(u.name)} · ${esc(u.email)}</span></span></button></td>
-                  <td>${planTag(u.plan)} <span class="muted small">${u.billing === "yearly" ? "Yearly" : "Monthly"}</span></td>
+                  <td>${planTag(u.plan)} <span class="muted small">${oneTime(u.plan) ? "Made by the team" : u.billing === "yearly" ? "Yearly" : "Monthly"}</span></td>
                   <td><span class="small">${esc(u.site || "—")}</span>${u.published == null ? "" : `<span class="sub">${u.published ? "Live" : "Not published"}</span>`}</td>
                   <td>${u.status === "active" ? '<span class="tag dot green">Active</span>' : '<span class="tag dot red">Suspended</span>'}</td>
                   <td class="muted">${day(u.joined)}</td>
-                  <td class="t-right" style="font-weight:600;color:var(--ink)">${taka(monthly(u))}</td>
+                  <td class="t-right" style="font-weight:600;color:var(--ink)">${oneTime(u.plan) ? `${taka(db.plans[u.plan].price)}<span class="sub">one payment</span>` : taka(monthly(u))}</td>
                   <td class="t-actions"><button class="icon-btn row-more" data-action="user-menu" data-id="${u.id}" aria-haspopup="menu" aria-expanded="false" aria-label="More actions for ${esc(u.business)}" title="More actions">${icon("dots")}</button></td>
                 </tr>`).join("") : `<tr><td colspan="7" class="table-empty">No users match.</td></tr>`}</tbody>
             </table></div>
@@ -453,11 +520,13 @@ export const start = () => {
         <form id="plans-form">
           <div class="gallery" style="grid-template-columns:repeat(auto-fill,minmax(280px,1fr))">${Object.entries(db.plans).map(([id, p]) => `
             <div class="card"><div class="card-head"><span class="card-title">${esc(p.name)}</span>${planTag(id)}</div><div class="card-body">
-              <div class="field"><label>Price per month (৳)</label><input class="input" name="${id}_price" type="number" min="0" value="${p.price}"></div>
-              <div class="row">
+              <div class="field"><label>${p.oneTime ? "Price, one payment (৳)" : "Price per month (৳)"}</label><input class="input" name="${id}_price" type="number" min="0" value="${p.price}"></div>
+              ${p.oneTime ? `<ul class="cw-plan-incl">${["Website designed by the team", "Free domain", "3 months free hosting", "1 year free support", "Unlimited free revisions", "Unlimited pages, products & staff"].map((t) => `<li>${icon("check")}${t}</li>`).join("")}</ul>
+                <p class="muted small" style="margin:10px 0 6px">Put a customer on this plan from <b>Users → Edit details</b>. Their dashboard works as usual, but the website design is locked (protected by the developer).</p>`
+              : `<div class="row">
                 <div class="field"><label>Pages</label><input class="input" name="${id}_pages" type="number" min="1" value="${p.pages ?? ""}" placeholder="Unlimited"></div>
                 <div class="field"><label>Products</label><input class="input" name="${id}_products" type="number" min="1" value="${p.products ?? ""}" placeholder="Unlimited"></div>
-              </div>
+              </div>`}
               <p class="muted small">${db.users.filter((u) => u.plan === id).length} users on this plan</p>
             </div></div>`).join("")}</div>
           <div class="callout" style="margin-top:18px"><span class="ico">${icon("gift")}</span><div>Every plan includes a free website and CMS access. Free stays on its shopilier.com address with no support chat; the paid plans add a custom domain, support and staff (Starter 1, Business 5, Pro unlimited). Yearly Business and Pro plans include a free custom domain.</div></div>
@@ -470,6 +539,7 @@ export const start = () => {
         Object.keys(db.plans).forEach((id) => {
           const num = (k) => { const v = String(d.get(`${id}_${k}`)).trim(); return v === "" ? null : Math.max(0, Number(v)); };
           db.plans[id].price = num("price") ?? 0;
+          if (db.plans[id].oneTime) return;
           db.plans[id].pages = num("pages");
           db.plans[id].products = num("products");
         });
@@ -562,6 +632,16 @@ export const start = () => {
       mount: () => { if (!fresh30("leads")) loadLeads(); if (!fresh30("signins")) loadSignins(); },
     },
 
+
+    // Custom Website: orders and free call bookings from /custom-website
+    custom: {
+      title: "Custom website",
+      render: () => `${head("Custom website", "Orders and free call bookings from the Custom Website page (৳9,070). Reply on WhatsApp, then update the status.",
+          `<a class="btn" href="/custom-website" target="_blank" rel="noopener">${icon("external")}Open the page</a>`)}
+          <div class="card ix-panel">${customBody()}</div>
+        </div>`,
+      mount: () => { if (!fresh30("custom")) loadCustom(); },
+    },
 
     // Email automation, made for a first-time setup: a numbered checklist (Resend account, domain, API key pasted
     // right here, sender, test email), then the four automatic emails (switch + Edit with a live preview), then
@@ -752,7 +832,7 @@ export const start = () => {
       <div class="field"><label>Business name</label><input class="input" name="business" required value="${esc(u?.business)}"></div></div>
       <div class="row"><div class="field"><label>Email</label><input class="input" type="email" name="email" required value="${esc(u?.email)}"></div>
       <div class="field"><label>Phone</label><input class="input" name="phone" value="${esc(u?.phone)}"></div></div>
-      <div class="row"><div class="field"><label>Plan</label><select class="select" name="plan">${Object.entries(db.plans).map(([id, p]) => `<option value="${id}"${u?.plan === id ? " selected" : ""}>${esc(p.name)} — ${p.price ? taka(p.price) + "/mo" : "free"}</option>`).join("")}</select></div>
+      <div class="row"><div class="field"><label>Plan</label><select class="select" name="plan">${Object.entries(db.plans).map(([id, p]) => `<option value="${id}"${u?.plan === id ? " selected" : ""}>${esc(p.name)} — ${priceText(p)}</option>`).join("")}</select></div>
       <div class="field"><label>Billing</label><select class="select" name="billing"><option value="monthly">Monthly</option><option value="yearly"${u?.billing === "yearly" ? " selected" : ""}>Yearly</option></select></div></div>
       <div class="row"><div class="field"><label>Template</label><select class="select" name="template">${db.templates.map((t) => `<option value="${t.id}"${u?.template === t.id ? " selected" : ""}>${esc(t.name)}</option>`).join("")}</select></div>
       <div class="field"><label>Status</label><select class="select" name="status"><option value="active">Active</option><option value="suspended"${u?.status === "suspended" ? " selected" : ""}>Suspended</option></select></div></div>`,
@@ -921,6 +1001,40 @@ export const start = () => {
         ix.leads = ix.leads.filter((x) => x !== l); leadBadge(); go(); toast("Removed");
       } catch (err) { toast(err.message); }
     },
+    "cw-tab": (el) => { ix.cwTab = el.dataset.tab; go(); },
+    "cw-edit": (el) => {
+      const r = (ix.custom || []).find((x) => x.id === el.dataset.id);
+      if (!r) return;
+      const booking = r.kind === "booking";
+      dialog({
+        title: r.name, submit: "Save",
+        body: `<p class="muted small" style="margin-bottom:12px">${booking ? "Free call" : "Custom Website order"} · ${esc(r.phone)}${r.email ? ` · ${esc(r.email)}` : ""} · received ${day(r.created_at)}</p>
+          ${r.details ? `<div class="cw-detail">${esc(r.details)}</div>` : ""}
+          ${!booking && (r.website_type || r.reference) ? `<p class="small" style="margin:-4px 0 14px">${esc(CW_TYPES[r.website_type] || "")}${r.reference ? ` · likes <b>${esc(r.reference)}</b>` : ""}</p>` : ""}
+          <div class="field"><label for="cw-status">Status</label><select class="select" id="cw-status" name="status">${Object.entries(CW_STATUS).map(([k, [lab]]) => `<option value="${k}"${r.status === k ? " selected" : ""}>${lab}</option>`).join("")}</select></div>
+          ${booking ? `<div class="row"><div class="field"><label for="cw-date">Call day</label><input class="input" type="date" id="cw-date" name="date" value="${esc(r.date)}"></div>
+            <div class="field"><label for="cw-time">Time (Bangladesh)</label><select class="select" id="cw-time" name="time">${CW_SLOTS.map((t) => `<option value="${t}"${r.time === t ? " selected" : ""}>${slotText(t)}</option>`).join("")}</select></div></div>` : ""}
+          <div class="field"><label for="cw-note">Note</label><textarea class="textarea" id="cw-note" name="note" rows="4" maxlength="1000" placeholder="e.g. Wants a dark theme, sent bKash number">${esc(r.note || "")}</textarea></div>`,
+        onSubmit: (v, close, form) => {
+          const btn = form.querySelector("[type=submit]"); btn.disabled = true;
+          sendJson(`/master-admin/api/custom-requests/${encodeURIComponent(r.id)}`, "PATCH", booking ? { status: v.status, note: v.note, date: v.date, time: v.time } : { status: v.status, note: v.note })
+            .then((data) => {
+              if (r.status !== data.request.status) log(`Custom Website: ${r.name} is now ${CW_STATUS[data.request.status][0]}`);
+              Object.assign(r, data.request); customBadge(); persist(); close(); go(); toast("Saved");
+            })
+            .catch((err) => { btn.disabled = false; toast(err.message); });
+          return false;
+        },
+      });
+    },
+    "cw-delete": async (el) => {
+      const r = (ix.custom || []).find((x) => x.id === el.dataset.id);
+      if (!r || !(await confirm("Remove this request?", `${r.name}'s ${r.kind === "booking" ? "call booking" : "order"} will be removed. A booked time becomes free again.`, "Remove"))) return;
+      try {
+        await sendJson(`/master-admin/api/custom-requests/${encodeURIComponent(r.id)}`, "DELETE");
+        ix.custom = ix.custom.filter((x) => x !== r); customBadge(); go(); toast("Removed");
+      } catch (err) { toast(err.message); }
+    },
     "log-tab": (el) => { ix.logTab = el.dataset.tab; go(); },
     "email-setup-toggle": () => { ix.setupOpen = !ix.setupOpen; go(); },
     "email-connect": async (el) => {
@@ -1038,8 +1152,8 @@ export const start = () => {
   });
   view.addEventListener("input", (e) => {
     const act = e.target.dataset.action;
-    if (act !== "user-search" && act !== "lead-search") return;
-    if (act === "user-search") userSearch = e.target.value; else ix.leadSearch = e.target.value;
+    if (act !== "user-search" && act !== "lead-search" && act !== "cw-search") return;
+    if (act === "user-search") userSearch = e.target.value; else if (act === "cw-search") ix.cwSearch = e.target.value; else ix.leadSearch = e.target.value;
     const pos = e.target.selectionStart;
     go();
     const again = view.querySelector(`[data-action="${act}"]`);
@@ -1066,4 +1180,6 @@ export const start = () => {
   loadUsers();
   // The Sign-up leads count in the sidebar
   if (!location.hash.startsWith("#/people")) loadLeads();
+  // New Custom Website orders and calls, for the sidebar count
+  if (!location.hash.startsWith("#/custom")) loadCustom();
 };

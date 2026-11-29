@@ -1,7 +1,7 @@
 import { adminApi } from "@/lib/admin-api";
 import { clean, json, readJson } from "@/lib/http";
 import { deleteUserImages } from "@/lib/media";
-import { EMAIL, isPlan, templateOf } from "@/lib/plans";
+import { EMAIL, isAnyPlan, templateOf } from "@/lib/plans";
 
 type Row = { id: string; name: string; email: string; business: string; plan: string; billing: string; template: string };
 
@@ -16,7 +16,7 @@ export const PATCH = async (request: Request, { params }: { params: Promise<{ id
       name: clean(b.name, 80) || user.name,
       business: clean(b.business, 80) || user.business,
       email: clean(b.email, 254).toLowerCase() || user.email,
-      plan: isPlan(b.plan) ? b.plan : user.plan,
+      plan: isAnyPlan(b.plan) ? b.plan : user.plan,
       billing: b.billing === "yearly" || b.billing === "monthly" ? b.billing : user.billing,
       template: templateOf(b.template, user.template),
     };
