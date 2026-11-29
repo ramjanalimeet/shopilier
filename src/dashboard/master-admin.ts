@@ -269,14 +269,22 @@ export const start = () => {
   const slugName = (t) => t.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, ".").replace(/^\.+|\.+$/g, "").slice(0, 24);
   const USERNAME_RE = /^[a-z0-9](?:[a-z0-9._-]{1,28})[a-z0-9]$/;
   // The password field with Generate and Copy buttons beside it
+  // The password field: an eye to show or hide it, and Generate beside it
   const pwField = (label, hint, required) => `<div class="field"><label for="acct-password">${label}</label>
-      <div class="acct-pw"><input class="input" id="acct-password" name="password" type="password" minlength="8" maxlength="200" autocomplete="new-password"${required ? " required" : ""} placeholder="At least 8 characters">
+      <div class="acct-pw"><span class="acct-pw-in"><input class="input" id="acct-password" name="password" type="password" minlength="8" maxlength="200" autocomplete="new-password"${required ? " required" : ""} placeholder="At least 8 characters">
+        <button type="button" class="acct-eye" data-eye aria-label="Show password" aria-pressed="false" title="Show password">${icon("eye")}</button></span>
       <button type="button" class="btn" data-gen>${icon("refresh")}Generate</button></div><small class="acct-hint">${hint}</small></div>`;
-  const wirePw = (form) => form.querySelector("[data-gen]").addEventListener("click", () => {
-    const input = form.elements.password;
-    input.value = genPassword(); input.type = "text"; input.focus();
-    const t = input.parentNode.querySelector(".pw-toggle"); if (t) t.setAttribute("aria-pressed", "true");
-  });
+  const wirePw = (form) => {
+    const input = form.elements.password, eye = form.querySelector("[data-eye]");
+    const show = (on) => {
+      input.type = on ? "text" : "password";
+      eye.innerHTML = icon(on ? "eyeOff" : "eye");
+      eye.setAttribute("aria-pressed", String(on));
+      eye.setAttribute("aria-label", on ? "Hide password" : "Show password"); eye.title = eye.getAttribute("aria-label");
+    };
+    eye.addEventListener("click", () => { show(input.type === "password"); input.focus(); });
+    form.querySelector("[data-gen]").addEventListener("click", () => { input.value = genPassword(); show(true); input.focus(); });
+  };
   // After saving: the details to send them, with one Copy button
   const showLogin = (u, password, title) => {
     const text = loginText(u, password);
@@ -311,9 +319,10 @@ export const start = () => {
         <div class="field"><label for="acct-username">Username</label><div class="acct-at"><span>@</span><input class="input" id="acct-username" name="username" maxlength="30" required autocomplete="off" spellcheck="false" autocapitalize="none" placeholder="rahim.fashion"></div>
           <small class="acct-hint">3–30 characters: letters, numbers, dots, dashes and underscores.</small></div>
         ${pwField("Password", "Press Generate for a strong password, or type your own.", true)}
-        <div class="row" style="grid-template-columns:1fr">
-          <div class="field"><label for="acct-plan">Plan</label><select class="select" id="acct-plan" name="plan">${plans.map((id) => `<option value="${id}"${id === "starter" ? " selected" : ""}>${esc(planName(id))} — ${priceText(db.plans[id])}</option>`).join("")}</select></div>
-        </div>
+        <fieldset class="ft"><legend>Plan</legend><div class="ft-grid ft-plans">
+          ${plans.map((id) => { const p = db.plans[id]; return `<label class="ft-opt"><input type="radio" name="plan" value="${id}"${id === "starter" ? " checked" : ""}>
+            <span><b>${esc(p.name)}</b><em>${taka(p.price)}</em><small>${p.oneTime ? "one payment" : "per month"}</small></span></label>`; }).join("")}
+        </div></fieldset>
         ${freePicker()}
         <p class="ft-note" id="acct-free-note" aria-live="polite"></p>`,
       onOpen: (form) => {
