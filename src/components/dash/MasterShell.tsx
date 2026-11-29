@@ -1,6 +1,6 @@
 // The master admin shell (/master-admin): users, messages, templates, payments, plans and activity, then
 // User interaction: leads & sign-ins (unfinished sign-ups and sign-in activity on one page), Custom Website orders,
-// and email automation
+// and email automation. Users has an Add user button (email, username and password).
 import Icon from "@/components/Icon";
 
 export default function MasterShell() {
@@ -17,8 +17,8 @@ export default function MasterShell() {
           <a className="nav-item" data-route="plans" href="#/plans"><Icon name="tag" />Plans &amp; pricing</a>
           <a className="nav-item" data-route="activity" href="#/activity"><Icon name="clock" />Activity</a>
         </nav>
-        <div className="side-group">
-          <div className="side-head">User interaction</div>
+        <div className="side-group ix-group" role="group" aria-labelledby="ix-head">
+          <div className="side-label" id="ix-head">User interaction</div>
           <a className="nav-item" data-route="people" href="#/people"><Icon name="user" />Leads &amp; sign-ins<span className="count" id="count-leads" /></a>
           <a className="nav-item" data-route="custom" href="#/custom"><Icon name="globe" />Custom website<span className="count" id="count-custom" /></a>
           <a className="nav-item" data-route="emails" href="#/emails"><Icon name="send" />Email automation</a>

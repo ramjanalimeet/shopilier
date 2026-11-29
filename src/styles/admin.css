@@ -36,6 +36,9 @@
 .store-admin .side-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 14px 8px; font-size: 14px; font-weight: 500; color: var(--text); border-radius: 8px; }
 .store-admin .side-head .i { width: 16px; height: 16px; }
 .store-admin .side-foot { border-top: 0; padding-top: 28px; display: grid; gap: 2px; }
+/* Master admin: the "User interaction" group, set apart with a hairline and a small caps label */
+.master-admin .ix-group { margin-top: 18px; padding-top: 16px; border-top: 1px solid #e3e5e8; gap: 2px; }
+.master-admin .ix-group .side-label { display: flex; align-items: center; gap: 8px; padding: 0 14px 8px; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: #8a8f98; }
 
 /* Top bar */
 .store-admin .topbar { height: 66px; gap: 18px; padding: 0 28px; border-bottom: 1px solid var(--border); }
@@ -2365,3 +2368,28 @@ html { -webkit-tap-highlight-color: transparent; }
 .cw-msg { display: block; max-width: 320px; white-space: normal; }
 .cw-detail { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; font-size: 14px; color: var(--text); margin-bottom: 14px; white-space: pre-wrap; }
 .cw-plan-incl { margin-top: 4px; }
+
+/* Master admin: Add user / Username & password dialogs */
+.acct-handle { font-weight: 500; color: var(--accent); }
+.acct-hint { display: block; margin-top: 6px; font-size: 12px; color: var(--muted); }
+.acct-at { position: relative; }
+.acct-at > span { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--faint); font-weight: 500; pointer-events: none; }
+.acct-at > .input { padding-left: 28px; }
+.acct-pw { display: flex; gap: 8px; align-items: center; }
+.acct-pw > .pw-wrap, .acct-pw > .input { flex: 1; min-width: 0; }
+.acct-pw > .btn { flex: none; }
+.acct-done { display: grid; justify-items: center; gap: 12px; text-align: center; }
+.acct-done-ico { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); }
+.acct-done-ico .i { width: 22px; height: 22px; }
+.acct-done p { margin: 0; color: var(--muted); font-size: 13.5px; }
+.acct-creds { width: 100%; display: grid; grid-template-columns: auto 1fr; gap: 0; margin: 0; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; text-align: left; font-size: 13.5px; }
+.acct-creds dt, .acct-creds dd { margin: 0; padding: 10px 14px; border-top: 1px solid var(--border); }
+.acct-creds dt:first-of-type, .acct-creds dt:first-of-type + dd { border-top: 0; }
+.acct-creds dt { background: #fafbfc; color: var(--muted); font-weight: 500; white-space: nowrap; }
+.acct-creds dd { color: var(--ink); font-weight: 500; word-break: break-all; }
+.acct-creds code { font: 600 14px ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .02em; }
+@media (max-width: 480px) { .acct-pw { flex-wrap: wrap; } .acct-pw > .btn { width: 100%; justify-content: center; } }
+/* User dashboard: free months given by the Shopilier team */
+.bl-free { display: inline-flex; align-items: flex-start; gap: 8px; margin-top: 10px; padding: 8px 12px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); font-size: 13px; line-height: 1.45; }
+.bl-free .i { width: 16px; height: 16px; flex: none; margin-top: 1px; }
+.bl-free b { color: var(--accent); }

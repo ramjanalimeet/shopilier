@@ -32,6 +32,11 @@ CREATE INDEX IF NOT EXISTS stores_subdomain ON stores(json_extract(data, '$.sett
 
 -- Added after launch. On a database created before this column existed, run once:
 --   ALTER TABLE users ADD COLUMN category TEXT NOT NULL DEFAULT 'ecommerce';
+-- Users → Add user in the master dashboard. The Worker adds these on first use (src/lib/usernames.ts):
+--   ALTER TABLE users ADD COLUMN username TEXT;      -- sign in with email or username
+--   ALTER TABLE users ADD COLUMN added_by TEXT;      -- 'admin' when the team made the account
+--   ALTER TABLE users ADD COLUMN free_until TEXT;    -- plan is free until this date (9999-12-31 = for life)
+--   CREATE UNIQUE INDEX IF NOT EXISTS users_username ON users(username);
 
 -- Support messages between users and the Shopilier team
 CREATE TABLE IF NOT EXISTS conversations (

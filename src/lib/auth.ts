@@ -22,6 +22,7 @@ export type UserRow = {
   billing: string;
   template: string;
   created_at: string;
+  free_until?: string | null; // added on first use (see lib/usernames)
 };
 
 /** The signed-in user for a session token, or null. */
@@ -80,6 +81,8 @@ export const clearSessionCookie = (res: Response) => {
 export const publicAccount = (u: Omit<UserRow, "id" | "password_salt"> & { password_hash?: string }) => ({
   name: u.name, business: u.business, email: u.email, category: CATEGORY, plan: currentPlan(u.plan), billing: u.billing, template: u.template, createdAt: u.created_at,
   hasPassword: !!u.password_hash,
+  // Free months the Shopilier team gave: the plan costs nothing until this date
+  freeUntil: u.free_until && new Date(u.free_until).getTime() > Date.now() ? u.free_until : "",
 });
 
 export const verifyPassword = async (password: string, row: Pick<UserRow, "password_hash" | "password_salt">) =>
