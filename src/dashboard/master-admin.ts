@@ -197,9 +197,8 @@ export const start = () => {
       at: l.updated_at,
       acts: `${waNumber(l.phone) ? waBtn(leadWa(l), l.name || l.email) : ""}
         <a class="icon-btn" href="${leadMail(l)}" title="Write an email" aria-label="Email ${esc(l.email)}">${icon("mail")}</a>
-        <button class="icon-btn" data-action="lead-remind" data-id="${l.id}" title="Send the reminder email" aria-label="Send reminder to ${esc(l.email)}">${icon("send")}</button>
         <button class="btn btn-sm" data-action="lead-edit" data-id="${l.id}">${icon("edit")}Update</button>
-        <button class="icon-btn danger" data-action="lead-delete" data-id="${l.id}" title="Remove" aria-label="Remove ${esc(l.email)}">${icon("trash")}</button>`,
+        ${menuBtn("lead-menu", l.id, l.name || l.email)}`,
     });
     const body = !open.length
       ? emptyState("cart", "No one is stuck right now", "When someone picks a plan on the sign-up page but leaves before creating their account, they show up here with their mobile number and email.",
@@ -239,7 +238,7 @@ export const start = () => {
       acts: `${waNumber(r.phone) ? waBtn(cwWa(r), r.name) : ""}
         <a class="icon-btn" href="tel:${esc(r.phone)}" title="Call" aria-label="Call ${esc(r.name)}">${icon("phone")}</a>
         <button class="btn btn-sm" data-action="cw-edit" data-id="${r.id}">${icon("edit")}Update</button>
-        <button class="icon-btn danger" data-action="cw-delete" data-id="${r.id}" title="Remove" aria-label="Remove ${esc(r.name)}">${icon("trash")}</button>`,
+        ${menuBtn("cw-menu", r.id, r.name)}`,
     }); };
     const body = !all.length
       ? emptyState("globe", "No leads yet", "Everyone who sends the form on the Custom Website page shows up here, newest first.",
@@ -563,7 +562,7 @@ export const start = () => {
                   <td class="muted">${day(u.joined)}</td>
                   <td class="t-right" style="font-weight:600;color:var(--ink)">${oneTime(u.plan) ? `${taka(db.plans[u.plan].price)}<span class="sub">one payment</span>`
                     : isFree(u) ? `<span class="tag green">${lifetime(u) ? "Free for life" : "Free"}</span><span class="sub">${lifetime(u) ? "never pays" : `until ${day(u.freeUntil)}, then ${taka(db.plans[u.plan]?.price || 0)}`}</span>` : taka(monthly(u))}</td>
-                  <td class="t-actions"><button class="icon-btn row-more" data-action="user-menu" data-id="${u.id}" aria-haspopup="menu" aria-expanded="false" aria-label="More actions for ${esc(u.business)}" title="More actions">${icon("dots")}</button></td>
+                  <td class="t-actions"><button class="icon-btn row-more" data-action="user-menu" data-row-menu data-id="${u.id}" aria-haspopup="menu" aria-expanded="false" aria-label="More actions for ${esc(u.business)}" title="More actions">${icon("dots")}</button></td>
                 </tr>`).join("") : `<tr><td colspan="7" class="table-empty">No users match.</td></tr>`}</tbody>
             </table></div>
           </div>
@@ -787,22 +786,20 @@ export const start = () => {
     return data;
   };
   // The ⋯ menu on a user's row: a small menu by the button (kept on the page, so the table doesn't clip it)
+  // Used by Users, Leads and Sign-ins, so destructive actions (Delete, Remove) sit behind one more click.
   const closeUserMenu = () => {
     document.querySelectorAll(".row-menu").forEach((m) => m.remove());
-    document.querySelectorAll('[data-action="user-menu"][aria-expanded="true"]').forEach((b) => b.setAttribute("aria-expanded", "false"));
+    document.querySelectorAll('[data-row-menu][aria-expanded="true"]').forEach((b) => b.setAttribute("aria-expanded", "false"));
   };
-  const userMenu = (btn) => {
+  const menuItem = (act, ico, title, sub, danger) => `<button type="button" role="menuitem"${danger ? ' class="danger"' : ""} data-do="${act}">${icon(ico)}<span><b>${title}</b><small>${sub}</small></span></button>`;
+  const openRowMenu = (btn, html) => {
     const wasOpen = btn.getAttribute("aria-expanded") === "true";
     closeUserMenu();
     if (wasOpen) return;
-    const u = userById(btn.dataset.id);
-    if (!u) return;
+    const id = btn.dataset.id;
     const m = document.createElement("div");
     m.className = "v-menu row-menu"; m.setAttribute("role", "menu");
-    m.innerHTML = `<button type="button" role="menuitem" data-do="open-user">${icon("edit")}<span><b>Edit details</b><small>Name, email, plan, template and free time</small></span></button>
-      <button type="button" role="menuitem" data-do="acct-edit">${icon("key")}<span><b>Username &amp; password</b><small>${u.username ? "@" + esc(u.username) : "Let them sign in with a username"}</small></span></button>
-      <button type="button" role="menuitem" data-do="toggle-user">${icon(u.status === "active" ? "lock" : "check")}<span><b>${u.status === "active" ? "Suspend" : "Activate"}</b><small>${u.status === "active" ? "Mark this account as suspended" : "Mark this account as active"}</small></span></button>
-      <button type="button" role="menuitem" class="danger" data-do="delete-user">${icon("trash")}<span><b>Delete user</b><small>Removes the account and website</small></span></button>`;
+    m.innerHTML = html;
     document.body.appendChild(m);
     const r = btn.getBoundingClientRect(), h = m.offsetHeight;
     const below = r.bottom + 6 + h < innerHeight - 8;
@@ -812,11 +809,36 @@ export const start = () => {
       const it = e.target.closest("[data-do]");
       if (!it) return;
       closeUserMenu();
-      actions[it.dataset.do]({ dataset: { id: u.id } });
+      actions[it.dataset.do]({ dataset: { id } });
     });
     m.querySelector("button").focus();
   };
-  document.addEventListener("click", (e) => { if (!e.target.closest(".row-menu, [data-action=\"user-menu\"]")) closeUserMenu(); });
+  const menuBtn = (action, id, label) => `<button class="icon-btn row-more" data-action="${action}" data-row-menu data-id="${id}" aria-haspopup="menu" aria-expanded="false" aria-label="More actions for ${esc(label)}" title="More actions">${icon("dots")}</button>`;
+  // Leads: the ⋯ menu on a Custom Website order
+  const cwMenu = (btn) => {
+    const r = (ix.custom || []).find((x) => x.id === btn.dataset.id);
+    if (!r) return;
+    openRowMenu(btn, `${menuItem("cw-edit", "edit", "Update status &amp; note", "New, contacted, paid or cancelled")}
+      ${menuItem("copy-phone", "copy", "Copy mobile number", esc(r.phone))}
+      ${menuItem("cw-delete", "trash", "Remove lead", "Deletes this order from the list", true)}`);
+  };
+  // Sign-ins: the ⋯ menu on someone who didn't finish signing up
+  const leadMenu = (btn) => {
+    const l = (ix.leads || []).find((x) => x.id === btn.dataset.id);
+    if (!l) return;
+    openRowMenu(btn, `${menuItem("lead-edit", "edit", "Update status &amp; note", "Not contacted or contacted")}
+      ${menuItem("lead-remind", "send", "Send reminder email", l.reminded_at ? `Last sent ${ago(l.reminded_at)}` : "The “finish your sign-up” email")}
+      ${menuItem("lead-delete", "trash", "Remove from the list", "They come back if they type again", true)}`);
+  };
+  const userMenu = (btn) => {
+    const u = userById(btn.dataset.id);
+    if (!u) return;
+    openRowMenu(btn, `<button type="button" role="menuitem" data-do="open-user">${icon("edit")}<span><b>Edit details</b><small>Name, email, plan, template and free time</small></span></button>
+      <button type="button" role="menuitem" data-do="acct-edit">${icon("key")}<span><b>Username &amp; password</b><small>${u.username ? "@" + esc(u.username) : "Let them sign in with a username"}</small></span></button>
+      <button type="button" role="menuitem" data-do="toggle-user">${icon(u.status === "active" ? "lock" : "check")}<span><b>${u.status === "active" ? "Suspend" : "Activate"}</b><small>${u.status === "active" ? "Mark this account as suspended" : "Mark this account as active"}</small></span></button>
+      <button type="button" role="menuitem" class="danger" data-do="delete-user">${icon("trash")}<span><b>Delete user</b><small>Removes the account and website</small></span></button>`);
+  };
+  document.addEventListener("click", (e) => { if (!e.target.closest(".row-menu, [data-row-menu]")) closeUserMenu(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeUserMenu(); });
   window.addEventListener("hashchange", closeUserMenu);
   document.addEventListener("scroll", closeUserMenu, true);
@@ -1031,6 +1053,12 @@ export const start = () => {
     "acct-add": () => addAccount(),
     "acct-edit": (el) => { const u = userById(el.dataset.id); if (u) editLogin(u); },
     "user-menu": (el) => userMenu(el),
+    "cw-menu": (el) => cwMenu(el),
+    "lead-menu": (el) => leadMenu(el),
+    "copy-phone": (el) => {
+      const r = (ix.custom || []).find((x) => x.id === el.dataset.id);
+      if (r) navigator.clipboard.writeText(r.phone).then(() => toast("Mobile number copied"), () => toast("Couldn't copy"));
+    },
     "toggle-user": (el) => {
       const u = userById(el.dataset.id);
       u.status = u.status === "active" ? "suspended" : "active";
@@ -1145,7 +1173,7 @@ export const start = () => {
     },
     "cw-delete": async (el) => {
       const r = (ix.custom || []).find((x) => x.id === el.dataset.id);
-      if (!r || !(await confirm("Remove this request?", `${r.name}'s order will be removed.`, "Remove"))) return;
+      if (!r || !(await confirm("Remove this lead?", `${r.name}'s Custom Website order will be deleted. This can't be undone.`, "Remove lead"))) return;
       try {
         await sendJson(`/master-admin/api/custom-requests/${encodeURIComponent(r.id)}`, "DELETE");
         ix.custom = ix.custom.filter((x) => x !== r); customBadge(); go(); toast("Removed");
