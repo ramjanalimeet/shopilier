@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
-const NAV = [["/", "Home"], ["/templates", "Templates"], ["/pricing", "Pricing"], ["/demo", "Demo"]] as const;
+const NAV = [["/", "Home"], ["/templates", "Templates"], ["/pricing", "Pricing"], ["/custom-website", "Custom Website"], ["/demo", "Demo"]] as const;
 // Phones get a few more links in the menu sheet (the desktop has them in the footer)
 const MORE = [["/resources", "Resources"], ["/contact", "Contact us"]] as const;
 

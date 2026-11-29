@@ -2331,3 +2331,49 @@ html { -webkit-tap-highlight-color: transparent; }
 @media (max-width: 760px) {
   input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=range]):not([type=file]), select, textarea { font-size: 16px !important; }
 }
+
+/* ---------- Custom Website ---------- */
+/* Store dashboard: the website screens of a Custom Website account (design protected by the developer) */
+.cw-lock { overflow: hidden; margin-bottom: 18px; }
+.cw-lock-main { display: flex; gap: 20px; align-items: flex-start; padding: 26px; background: linear-gradient(135deg, #fff8f1 0%, #fff 60%); border-bottom: 1px solid var(--border); }
+.cw-lock-ico { flex: none; width: 54px; height: 54px; border-radius: 16px; display: grid; place-items: center; background: #1f2937; color: #fff; box-shadow: 0 10px 24px rgba(17, 24, 39, .2); }
+.cw-lock-ico svg { width: 26px; height: 26px; }
+.cw-lock-text h2 { font-size: 20px; color: var(--ink); margin: 10px 0 6px; letter-spacing: -.01em; }
+.cw-lock-text p { color: var(--muted); max-width: 640px; line-height: 1.6; }
+.cw-lock-btns { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+.cw-lock-grid { display: grid; grid-template-columns: 1fr 1fr; }
+.cw-lock-grid > div { padding: 20px 26px; }
+.cw-lock-grid > div + div { border-left: 1px solid var(--border); }
+.cw-lock-grid b { display: block; color: var(--ink); font-size: 14px; margin-bottom: 10px; }
+.cw-lock-grid ul, .cw-incl, .cw-plan-incl { list-style: none; display: grid; gap: 8px; }
+.cw-lock-grid li, .cw-incl li, .cw-plan-incl li { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--text); }
+.cw-lock-grid li svg, .cw-incl li svg, .cw-plan-incl li svg { width: 16px; height: 16px; color: var(--green); flex: none; }
+.cw-lock-links { grid-template-columns: 1fr 1fr; }
+.cw-lock-links a { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); font-weight: 500; }
+.cw-lock-links a svg { color: var(--muted) !important; }
+.cw-lock-links a:hover { color: var(--accent); }
+.cw-lock-preview .card-body { padding: 18px; }
+.cw-incl { grid-template-columns: 1fr 1fr; margin-top: 16px; padding-top: 16px; border-top: 1px dashed var(--border); }
+@media (max-width: 760px) {
+  .cw-lock-main { flex-direction: column; padding: 20px; }
+  .cw-lock-grid { grid-template-columns: 1fr; }
+  .cw-lock-grid > div + div { border-left: 0; border-top: 1px solid var(--border); }
+  .cw-incl { grid-template-columns: 1fr; }
+}
+
+/* Master dashboard: Custom website (orders and call bookings) */
+.cw-kind { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; padding: 2px 7px; border-radius: 6px; margin-bottom: 4px; }
+.cw-kind svg { width: 12px; height: 12px; }
+.cw-kind.order { background: #fbecdd; color: #9a4b14; }
+.cw-kind.call { background: #e8f0fd; color: #1d4ed8; }
+td .cw-kind + .ix-d { display: block; }
+.cw-upcoming { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; padding: 16px 20px; border-bottom: 1px solid var(--border); }
+.cw-up { display: flex; align-items: center; gap: 12px; text-align: left; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: #fff; font: inherit; transition: border-color .15s, box-shadow .15s; }
+.cw-up:hover { border-color: var(--border-strong); box-shadow: var(--shadow-sm); }
+.cw-up-date { flex: none; width: 44px; height: 48px; border-radius: 10px; background: #eef2ff; color: #4338ca; display: grid; place-content: center; text-align: center; font-size: 11px; font-weight: 600; line-height: 1.1; }
+.cw-up-date b { font-size: 18px; }
+.cw-up-t { flex: 1; min-width: 0; display: grid; }
+.cw-up-t b { color: var(--ink); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cw-up-t small { color: var(--muted); font-size: 12px; }
+.cw-detail { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; font-size: 14px; color: var(--text); margin-bottom: 14px; white-space: pre-wrap; }
+.cw-plan-incl { margin-top: 4px; }

@@ -8,6 +8,9 @@ import { SiteKit } from "./site";
 export const start = async () => {
   const { esc, taka, uid, day, daysAgo, avatar, tag, load, toast, PIXELS, pixelLogo, normalizePixelId, trackingCode, dialog, confirm, router, bars, icon, hydrateIcons, limitText, withinLimit } = Dash;
   const PLANS = Dash.PLANS();
+  // Custom Website accounts (set from the master dashboard) aren't one of the plans people pick themselves
+  const CUSTOM = Dash.CUSTOM_PLAN();
+  const planOf = (id) => (id === "custom" ? CUSTOM : PLANS[id]);
   const SIGN_IN = "/signin?next=" + encodeURIComponent(location.pathname + location.search);
 
   // The store switcher shows straight away what it showed last time on this device
@@ -64,7 +67,7 @@ export const start = async () => {
       { name: "Wall Art Print", price: 1500, stock: 40, category: "Decor", color: "#d9cfc4" },
       { name: "Minimal Chair", price: 6900, stock: 0, category: "Dining", color: "#b98a63" },
       { name: "Linen Cushion", price: 950, stock: 60, category: "Decor", color: "#ece3d3" },
-    ]).slice(0, account.demo ? PLANS[account.plan].products ?? 6 : 0)
+    ]).slice(0, account.demo ? (planOf(account.plan) || PLANS.starter).products ?? 6 : 0)
       .map((p, i) => ({ id: uid("p"), status: "active", created: daysAgo(30 - i), ...p }));
     const people = [
       ["Sarah Rahman", "01711-234567", "Dhaka"], ["Tanvir Hasan", "01819-456789", "Chattogram"], ["Nusrat Jahan", "01912-345678", "Sylhet"],
@@ -194,7 +197,9 @@ export const start = async () => {
   }
   if (picked) history.replaceState(null, "", location.pathname + location.hash);
   if (!me.store || picked) saveNow();
-  const plan = () => PLANS[account.plan] || PLANS.starter;
+  const plan = () => planOf(account.plan) || PLANS.starter;
+  // Custom Website: the Shopilier team designs the website, so its design screens are locked here
+  const isCustom = () => account.plan === "custom";
   // Business and Pro get a free domain with yearly billing
   const hasFreeDomain = () => account.billing === "yearly" && !!plan().freeDomain;
   // Support chat with the Shopilier team comes with the paid plans
@@ -258,7 +263,7 @@ export const start = async () => {
     const list = acctList && acctList.length ? acctList.map((a) => (a.current ? { ...a, ...mine, id: a.id } : a)) : [mine];
     return `<div class="acct-head">Your stores</div>
       ${list.map((a) => `<button type="button" role="menuitem" class="acct-item${a.current ? " on" : ""}" ${a.current ? 'aria-current="true"' : `data-switch="${esc(a.id)}"`}>
-        ${acctLogo(a)}<span class="acct-text" title="${esc(a.email || "")}"><b>${esc(a.business || a.name)}</b><small>${esc((PLANS[a.plan] || PLANS.starter).name)} plan</small></span>${a.current ? icon("check") : ""}</button>`).join("")}
+        ${acctLogo(a)}<span class="acct-text" title="${esc(a.email || "")}"><b>${esc(a.business || a.name)}</b><small>${esc((planOf(a.plan) || PLANS.starter).name)} plan</small></span>${a.current ? icon("check") : ""}</button>`).join("")}
       <div class="acct-sep"></div>
       <button type="button" role="menuitem" class="acct-add" data-acct-add>${icon("plus")}<span><b>Add another store</b><small>Each store has its own plan and payment</small></span></button>`;
   };
@@ -2813,6 +2818,8 @@ export const start = async () => {
       store.liveVersion = currentBackup()?.id || null;
       persist(); if (location.hash !== "#/website") go(); toast("🚀 Website published");
     },
+    // Custom Website: changes to the design go through the Shopilier team (the support chat)
+    "cw-request": () => { document.querySelector(".settings-overlay [data-close]")?.click(); const fab = document.getElementById("chat-fab"); if (fab) fab.click(); else toast("Message the Shopilier team from the chat button"); },
     "view-store": () => {
       // The real website, at its live address, once it's published; before that (and in the demo) a preview
       if (!isDemo && store.published && store.settings.subdomain) { window.open(liveUrl(), "_blank", "noopener"); return; }
@@ -3041,6 +3048,7 @@ export const start = async () => {
       persist(); go(); toast(v ? "Domain saved — waiting for DNS" : "Custom domain removed");
     },
     "change-plan": () => {
+      if (isCustom()) { toast("Your Custom Website plan is managed by the Shopilier team — message us to change it"); return; }
       const planOptions = Object.entries(PLANS).map(([id, p]) => `<option value="${id}"${id === account.plan ? " selected" : ""}>${p.name} — ${p.price ? taka(p.price) + "/month" : "free"}</option>`).join("");
       dialog({
         title: "Change plan",
@@ -3050,7 +3058,7 @@ export const start = async () => {
         onSubmit: (v) => { const from = account.plan, fromBilling = account.billing; account.plan = v.plan; account.billing = v.billing; if (from !== v.plan || fromBilling !== v.billing) recordPlan(from); persist(); go(); toast(`Plan updated to ${PLANS[v.plan].name}`); },
       });
     },
-    "set-plan": (el) => { const from = account.plan; account.plan = el.dataset.plan; recordPlan(from); persist(); go(); toast("Plan updated to " + PLANS[account.plan].name); },
+    "set-plan": (el) => { if (isCustom()) { toast("Your Custom Website plan is managed by the Shopilier team — message us to change it"); return; } const from = account.plan; account.plan = el.dataset.plan; recordPlan(from); persist(); go(); toast("Plan updated to " + PLANS[account.plan].name); },
     "reset-all": async () => {
       if (!(await confirm("Reset store?", "All products, orders, customers, pages and website changes will be deleted.", "Reset store"))) return;
       const fresh = seedStore();
@@ -3062,7 +3070,7 @@ export const start = async () => {
 
   // ---------- Billing history ----------
   // Every plan start and change, newest first. Nothing is charged until online payment is connected.
-  const planAmount = () => { const pl = PLANS[account.plan] || PLANS.starter; return account.billing === "yearly" ? pl.price * 12 : pl.price; };
+  const planAmount = () => { const pl = plan(); return pl.oneTime ? pl.price : account.billing === "yearly" ? pl.price * 12 : pl.price; };
   const billingHistory = () => {
     store.billing ||= [];
     if (!store.billing.length) store.billing.push({ id: uid("tx"), invoice: "INV-0001", date: account.createdAt || new Date().toISOString(), plan: account.plan, billing: account.billing, amount: planAmount(), status: "Not charged", text: "Plan started" });
@@ -3072,7 +3080,28 @@ export const start = async () => {
     billingHistory();
     const n = store.billing.length + 1;
     store.billing.push({ id: uid("tx"), invoice: "INV-" + String(n).padStart(4, "0"), date: new Date().toISOString(), plan: account.plan, billing: account.billing, amount: planAmount(), status: "Not charged",
-      text: from && from !== account.plan ? `Changed from ${(PLANS[from] || { name: from }).name} to ${PLANS[account.plan].name}` : `Billing changed to ${account.billing === "yearly" ? "yearly" : "monthly"}` });
+      text: from && from !== account.plan ? `Changed from ${(planOf(from) || { name: from }).name} to ${plan().name}` : `Billing changed to ${account.billing === "yearly" ? "yearly" : "monthly"}` });
+  };
+
+  // Plan & billing for a Custom Website account: what's included, and the payment history
+  const customBilling = () => {
+    const tx = billingHistory();
+    return `<h2>Plan &amp; billing</h2><p class="muted">Your Custom Website, what comes with it, and every billing change.</p>
+      <div class="bl-current cw-bl">
+        <div class="bl-current-top">
+          <div><span class="tag orange">${esc(CUSTOM.name)}</span>
+            <div class="bl-price">${taka(CUSTOM.price)}<span>/one payment</span></div>
+            <p class="muted small">Designed and looked after by the Shopilier team · unlimited pages, products and staff</p></div>
+          <button class="btn btn-primary" type="button" data-action="cw-request">${icon("chat")}Message the team</button>
+        </div>
+        <ul class="cw-incl">${["Free domain", "3 months free hosting", "1 year free support", "Unlimited free revisions"].map((t) => `<li>${icon("check")}${t}</li>`).join("")}</ul>
+      </div>
+      <div class="bl-tx">
+        <div class="bl-tx-head"><b>Transactions</b><span class="muted small">${tx.length} ${tx.length === 1 ? "entry" : "entries"}</span></div>
+        <div class="table-wrap"><table class="table bl-table"><thead><tr><th>Date</th><th>Invoice</th><th>Description</th><th class="t-right">Amount</th><th>Status</th></tr></thead>
+          <tbody>${tx.map((t) => `<tr><td class="muted">${day(t.date)}</td><td class="t-title">${esc(t.invoice)}</td><td>${esc(t.text)}<span class="sub">${esc(planOf(t.plan) ? planOf(t.plan).name : t.plan)}</span></td><td class="t-right" style="font-weight:600;color:var(--ink)">${taka(t.amount)}</td><td>${t.status === "Paid" ? '<span class="tag dot green">Paid</span>' : t.status === "Due" ? '<span class="tag dot yellow">Due</span>' : '<span class="tag dot gray">Not charged</span>'}</td></tr>`).join("")}</tbody></table></div>
+        <p class="muted small bl-tx-note">The Shopilier team marks your Custom Website payment once it's received.</p>
+      </div>`;
   };
 
   // ---------- Settings popup ----------
@@ -3144,6 +3173,7 @@ export const start = async () => {
         <div class="s-foot"><button class="btn btn-primary" type="submit">Save</button></div>
       </form>`,
     billing: () => {
+      if (isCustom()) return customBilling();
       const p = plan(), yearly = account.billing === "yearly";
       const meter = ([n, used, lim]) => `<div class="bl-meter"><div class="meter-top"><span>${n}</span><span class="muted">${used} of ${limitText(lim)}</span></div>
         <div class="progress"><i style="width:${lim == null ? 4 : Math.min(100, (used / lim) * 100)}%;${lim != null && used >= lim ? "background:var(--danger)" : ""}"></i></div></div>`;
@@ -3169,7 +3199,7 @@ export const start = async () => {
         <div class="bl-tx">
           <div class="bl-tx-head"><b>Transactions</b><span class="muted small">${tx.length} ${tx.length === 1 ? "entry" : "entries"}</span></div>
           ${tx.length ? `<div class="table-wrap"><table class="table bl-table"><thead><tr><th>Date</th><th>Invoice</th><th>Description</th><th class="t-right">Amount</th><th>Status</th></tr></thead>
-            <tbody>${tx.map((t) => `<tr><td class="muted">${day(t.date)}</td><td class="t-title">${esc(t.invoice)}</td><td>${esc(t.text)}<span class="sub">${esc(PLANS[t.plan] ? PLANS[t.plan].name : t.plan)} · ${t.billing === "yearly" ? "Yearly" : "Monthly"}</span></td><td class="t-right" style="font-weight:600;color:var(--ink)">${taka(t.amount)}</td><td>${t.status === "Paid" ? '<span class="tag dot green">Paid</span>' : t.status === "Due" ? '<span class="tag dot yellow">Due</span>' : '<span class="tag dot gray">Not charged</span>'}</td></tr>`).join("")}</tbody></table></div>`
+            <tbody>${tx.map((t) => `<tr><td class="muted">${day(t.date)}</td><td class="t-title">${esc(t.invoice)}</td><td>${esc(t.text)}<span class="sub">${esc(planOf(t.plan) ? planOf(t.plan).name : t.plan)} · ${t.plan === "custom" ? "One payment" : t.billing === "yearly" ? "Yearly" : "Monthly"}</span></td><td class="t-right" style="font-weight:600;color:var(--ink)">${taka(t.amount)}</td><td>${t.status === "Paid" ? '<span class="tag dot green">Paid</span>' : t.status === "Due" ? '<span class="tag dot yellow">Due</span>' : '<span class="tag dot gray">Not charged</span>'}</td></tr>`).join("")}</tbody></table></div>`
             : '<p class="muted" style="padding:18px">No transactions yet.</p>'}
           <p class="muted small bl-tx-note">Online payment for plans isn't connected yet, so changes take effect straight away and nothing is charged. Payments will show here as Paid once it is.</p>
         </div>`;
@@ -3589,6 +3619,42 @@ export const start = async () => {
     if (update) r.update = (view) => (offPhone() ? true : update(view));
   });
   matchMedia("(max-width: 760px)").addEventListener("change", offPhone);
+  // Custom Website: every screen that changes the website (themes, the editor, pages, navigation, preferences)
+  // shows that the design is protected by the developer instead. The server keeps the design as well.
+  const customLocked = () => `${head("Website design", "")}
+      <div class="card cw-lock">
+        <div class="cw-lock-main">
+          <span class="cw-lock-ico">${icon("shield")}</span>
+          <div class="cw-lock-text">
+            <span class="tag orange">Custom Website</span>
+            <h2>Website design is protected by your developer</h2>
+            <p>Your website is designed and looked after by the Shopilier team. To keep it safe, its design, pages, menu and look can't be changed from the dashboard. Need something changed? Send us a message — revisions are free and unlimited.</p>
+            <div class="cw-lock-btns">
+              <button type="button" class="btn btn-primary" data-action="cw-request">${icon("chat")}Request a change</button>
+              <button type="button" class="btn" data-action="view-store">${icon("external")}View your website</button>
+            </div>
+          </div>
+        </div>
+        <div class="cw-lock-grid">
+          <div><b>Included with your plan</b><ul>${["Free domain", "3 months free hosting", "1 year free support", "Unlimited free revisions"].map((t) => `<li>${icon("check")}${t}</li>`).join("")}</ul></div>
+          <div><b>Everything else is yours to run</b><ul class="cw-lock-links">${[["orders", "Orders"], ["products", "Products"], ["customers", "Customers"], ["discounts", "Discounts"], ["shipping", "Shipping & Delivery"], ["marketing", "Marketing"]].map(([r, l]) => `<li><a href="#/${r}">${icon("chevronRight")}${l}</a></li>`).join("")}</ul></div>
+        </div>
+      </div>
+      ${store.site && store.pages && store.pages.length ? `<div class="card cw-lock-preview"><div class="card-head"><span class="card-title">Your website</span><span class="muted small">${esc(siteUrl())}</span></div><div class="card-body">${devicePreviews(store.site, store.pages)}</div></div>` : ""}
+    </div>`;
+  WEBSITE_ROUTES.forEach((name) => {
+    const r = routes[name];
+    if (!r) return;
+    const { render, mount } = r;
+    r.render = (...a) => (isCustom() ? customLocked() : render(...a));
+    r.mount = (view) => {
+      if (!isCustom()) return mount && mount(view);
+      if (previewObserver) previewObserver.disconnect();
+      previewObserver = fitPreviews(view);
+    };
+  });
+  // The Website tab and its menu go to the locked screen too (the editor's own bars stay hidden)
+  if (isCustom()) document.body.classList.add("is-custom-site");
   rerender = router(routes, "home", afterRender);
   if (startHash) { if (startHash[1] === "messages") openChat(); else openSettings(startHash[1] === "settings" ? "general" : startHash[1]); }
 };

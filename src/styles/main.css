@@ -83,6 +83,7 @@ button { font: inherit; cursor: pointer; }
 .main-nav { display: flex; gap: 44px; }
 .main-nav a { font-size: 15px; font-weight: 500; color: #4b5260; padding: 6px 0; position: relative; transition: color .15s; }
 .main-nav a:hover { color: var(--ink); }
+@media (max-width: 1120px) and (min-width: 761px) { .main-nav { gap: 24px; } .main-nav a { font-size: 14.5px; } }
 .main-nav a.active { color: var(--ink); }
 .main-nav a.active::after {
   content: ""; position: absolute; left: 0; right: 0; bottom: -5px; height: 3px; background: var(--brand); border-radius: 3px;

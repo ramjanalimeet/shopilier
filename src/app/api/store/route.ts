@@ -1,6 +1,6 @@
 import { currentUser, publicAccount } from "@/lib/auth";
 import { api, clean, json } from "@/lib/http";
-import { CATEGORY, EMAIL, isPlan, templateOf } from "@/lib/plans";
+import { CATEGORY, CUSTOM_PLAN, DESIGN_KEYS, EMAIL, isPlan, templateOf } from "@/lib/plans";
 import { freeSubdomain, subdomainProblem, subdomainTaken } from "@/lib/subdomain";
 
 const MAX_STORE_BYTES = 1_000_000;
@@ -21,7 +21,8 @@ export const PUT = api(async (request, env) => {
     business: clean(a.business, 80) || user.business,
     email: clean(a.email, 254).toLowerCase() || user.email,
     category: CATEGORY,
-    plan: isPlan(a.plan) ? a.plan : user.plan,
+    // A Custom Website account stays on it (only the master dashboard moves it), and nobody can pick it here
+    plan: user.plan === CUSTOM_PLAN ? CUSTOM_PLAN : isPlan(a.plan) ? a.plan : user.plan,
     billing: a.billing === "yearly" || a.billing === "monthly" ? a.billing : user.billing,
     template: templateOf(a.template, user.template),
   };
@@ -44,6 +45,18 @@ export const PUT = api(async (request, env) => {
     if (problem) return json({ error: problem }, 422);
   }
   settings.subdomain = sub;
+
+  // Custom Website: the design is made by the Shopilier team, so the website itself is kept as it is saved
+  // (orders, products, settings and everything else are the owner's to change as usual)
+  if (user.plan === CUSTOM_PLAN) {
+    const row = await env.DB.prepare("SELECT data FROM stores WHERE user_id = ?").bind(user.id).first<{ data: string }>();
+    if (row) {
+      let saved: Record<string, unknown> = {};
+      try { saved = JSON.parse(row.data); } catch { /* keep what was sent */ }
+      const store = body.store as Record<string, unknown>;
+      for (const k of DESIGN_KEYS) { if (k in saved) store[k] = saved[k]; else delete store[k]; }
+    }
+  }
 
   const now = new Date().toISOString();
   await env.DB.batch([

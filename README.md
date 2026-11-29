@@ -98,6 +98,19 @@ dashboards) and enforced by the API (`src/lib/plans.ts`):
 Every plan includes a free sub-domain (yourstore.shopilier.com). Accounts that never picked a plan start on Starter;
 accounts still on the retired Free plan are treated as Starter.
 
+### Custom Website (৳9,070, one payment)
+`/custom-website` sells a website designed by the Shopilier team: free domain, 3 months free hosting, 1 year free
+support and unlimited free revisions. The page has sample designs, an order form, a free call booking (8 times a day,
+Fridays off, 3 weeks ahead; a booked time can't be taken twice) and a WhatsApp button that uses the number from the
+master dashboard (Settings → Website → WhatsApp; the button stays hidden until it's set). Orders and bookings are saved
+in `custom_requests` (`src/lib/custom-requests.ts`, `/api/custom-website`) and handled in the master dashboard under
+**User interaction → Custom website** (status, note, call time, WhatsApp/call buttons).
+
+When a customer has paid, put their account on the **Custom Website** plan (`custom`) in Users → Edit details. Only the
+master dashboard can do that; sign-up and the store dashboard can't pick it or leave it. Their dashboard works as usual,
+but every website screen (Themes, the editor, Pages, Navigation, Preferences) shows "Website design is protected by
+your developer", and `/api/store` keeps the saved website (`DESIGN_KEYS` in `plans.ts`) whatever the dashboard sends.
+
 ## Accounts and the API
 Accounts, sessions and each user's store live in D1 (tables in `schema.sql`). Route handlers:
 

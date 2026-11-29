@@ -9,7 +9,7 @@ export default function SiteFooter() {
           <p className="footer-tag bn">আপনার অনলাইন দোকান, কয়েক মিনিটেই।</p>
         </div>
         <nav className="footer-nav" aria-label="Footer">
-          <Link href="/">Home</Link><Link href="/templates">Templates</Link><Link href="/pricing">Pricing</Link><Link href="/demo">Demo</Link>
+          <Link href="/">Home</Link><Link href="/templates">Templates</Link><Link href="/pricing">Pricing</Link><Link href="/custom-website">Custom Website</Link><Link href="/demo">Demo</Link>
           <Link href="/resources">Resources</Link><Link href="/contact">Contact Us</Link><Link href="/privacy">Privacy Policy</Link><Link href="/terms">Terms of Service</Link>
         </nav>
         <div className="social">

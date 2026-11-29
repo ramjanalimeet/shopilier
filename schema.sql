@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS users (
   password_hash TEXT NOT NULL,
   password_salt TEXT NOT NULL,
   category TEXT NOT NULL DEFAULT 'ecommerce', -- always ecommerce (online stores only)
-  plan TEXT NOT NULL DEFAULT 'starter',            -- starter, business or pro (the API always sets it; old rows may still say free)
+  plan TEXT NOT NULL DEFAULT 'starter',            -- starter, business, pro or custom (Custom Website, set from the master dashboard; old rows may still say free)
   billing TEXT NOT NULL DEFAULT 'monthly',
   template TEXT NOT NULL DEFAULT 'luxe-store',
   created_at TEXT NOT NULL
@@ -141,3 +141,26 @@ CREATE TABLE IF NOT EXISTS verified_emails (
   email TEXT NOT NULL,
   verified_at TEXT NOT NULL
 );
+
+-- Custom Website (/custom-website): orders and free call bookings, shown in the master dashboard
+-- (User interaction → Custom website). The Worker also creates this table on first use.
+CREATE TABLE IF NOT EXISTS custom_requests (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL,                      -- order or booking
+  name TEXT NOT NULL,
+  phone TEXT NOT NULL,
+  email TEXT NOT NULL DEFAULT '',
+  business TEXT NOT NULL DEFAULT '',
+  website_type TEXT NOT NULL DEFAULT '',   -- ecommerce, business, landing, portfolio or other (orders)
+  reference TEXT NOT NULL DEFAULT '',      -- the sample design they liked (orders)
+  details TEXT NOT NULL DEFAULT '',
+  call_via TEXT NOT NULL DEFAULT '',       -- whatsapp, phone or meet (bookings)
+  date TEXT NOT NULL DEFAULT '',           -- YYYY-MM-DD, Bangladesh time (bookings)
+  time TEXT NOT NULL DEFAULT '',           -- HH:MM (bookings)
+  status TEXT NOT NULL DEFAULT 'new',      -- new, contacted, confirmed, paid or cancelled
+  note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS custom_requests_updated ON custom_requests(updated_at);
+CREATE INDEX IF NOT EXISTS custom_requests_slot ON custom_requests(date, time);
