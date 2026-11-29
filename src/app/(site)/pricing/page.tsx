@@ -6,7 +6,7 @@ import SiteFooter from "@/components/site/SiteFooter";
 
 export const metadata: Metadata = {
   title: "Pricing — Shopilier",
-  description: "Shopilier plans in Bangladeshi Taka: Starter (৳149) with 10 products and 2 staff, Business (৳549) with 100+ products and 10+ staff, or Pro (৳2,499) with everything unlimited. Every plan includes a free sub-domain, a custom domain and support.",
+  description: "Shopilier plans in Bangladeshi Taka: Starter (৳249) with 10 products and 2 staff, Business (৳549) with 100+ products and 10+ staff, or Pro (৳2,499) with everything unlimited. Every plan includes a free sub-domain, a custom domain and support.",
 };
 
 const Yes = () => <span className="yes" aria-label="Included"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12.5l5 5L20 6.5" /></svg></span>;
@@ -26,7 +26,7 @@ const ROWS: [string, Cell, Cell, Cell][] = [
   ["Support chat", <Yes key="y" />, <Yes key="y" />, <Yes key="y" />],
 ];
 const FAQ: [string, string][] = [
-  ["Which plan should I start with?", "Starter (৳149/month) gives you a 10 page website, 10 products, 2 staff accounts and your free sub-domain. Move up to Business when you need more products and staff, or Pro for no limits at all."],
+  ["Which plan should I start with?", "Starter (৳249/month) gives you a 10 page website, 10 products, 2 staff accounts and your free sub-domain. Move up to Business when you need more products and staff, or Pro for no limits at all."],
   ["Which currency are the prices in?", "All prices are in Bangladeshi Taka (৳ BDT)."],
   ["What do I get with a yearly plan?", "You pay for 12 months at once. On Business and Pro plans, the yearly plan also comes with a free custom domain."],
   ["Can I use my own domain?", "Yes, on every plan you can connect a domain like www.yourbusiness.com. Every plan also comes with a free sub-domain at yourstore.shopilier.com."],
@@ -41,7 +41,7 @@ export default function PricingPage() {
       <main className="container price-page">
         <section className="page-head">
           <span className="pill bn">প্ল্যান ও মূল্য</span>
-          <h1 className="bn">মাত্র ৳১৪৯ থেকে শুরু করুন,<br /><span className="gradient-text">নিজের গতিতে</span> বড় হোন</h1>
+          <h1 className="bn">মাত্র ৳২৪৯ থেকে শুরু করুন,<br /><span className="gradient-text">নিজের গতিতে</span> বড় হোন</h1>
           <p className="bn">লুকানো কোনো খরচ নেই — সব দাম টাকায়। আজই আপনার দোকান খুলুন, ব্যবসা বাড়লে এক ক্লিকেই প্ল্যান বদলে নিন।</p>
         </section>
 
@@ -67,7 +67,7 @@ export default function PricingPage() {
           <div className="compare-wrap">
             <table data-cat="ecommerce">
               <caption className="sr-only">Shopilier plans</caption>
-              <thead><tr><th scope="col">Features</th><th scope="col">Starter<small>৳149/mo</small></th><th scope="col" className="hl">Business<small>৳549/mo</small></th><th scope="col">Pro<small>৳2,499/mo</small></th></tr></thead>
+              <thead><tr><th scope="col">Features</th><th scope="col">Starter<small>৳249/mo</small></th><th scope="col" className="hl">Business<small>৳549/mo</small></th><th scope="col">Pro<small>৳2,499/mo</small></th></tr></thead>
               <tbody>
                 {ROWS.map(([name, ...cells]) => (
                   <tr key={name}><th scope="row">{name}</th>{cells.map((c, i) => <td key={i}>{c}</td>)}</tr>

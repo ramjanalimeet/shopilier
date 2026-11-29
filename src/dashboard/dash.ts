@@ -139,7 +139,7 @@ export const Dash = (() => {
   //   freeDomain: a free custom domain comes with yearly billing
   //   support: chat with the Shopilier team from the dashboard
   const PLANS = () => ({
-    starter: { name: "Starter", price: 149, pages: 10, products: 10, staff: 2, domain: true, freeDomain: false, support: true, blurb: "For getting started online" },
+    starter: { name: "Starter", price: 249, pages: 10, products: 10, staff: 2, domain: true, freeDomain: false, support: true, blurb: "For getting started online" },
     business: { name: "Business", price: 549, pages: null, products: 100, staff: 10, domain: true, freeDomain: true, support: true, blurb: "For growing businesses" },
     pro: { name: "Pro", price: 2499, pages: null, products: null, staff: null, domain: true, freeDomain: true, support: true, blurb: "Everything unlimited" },
   });

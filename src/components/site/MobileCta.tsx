@@ -44,7 +44,7 @@ export default function MobileCta() {
       {pathname === "/custom-website" ? (
         // The Custom Website page: its own price and order form
         <>
-          <a className="m-cta-offer bn" href="#samples" tabIndex={tab}>
+          <a className="m-cta-offer bn" href="#order" tabIndex={tab}>
             <span className="m-cta-price"><b>৳9,070</b> একবার</span>
             <span className="m-cta-perks"><i aria-hidden="true" />ডোমেইন ও হোস্টিং সহ</span>
           </a>
@@ -55,7 +55,7 @@ export default function MobileCta() {
       ) : (
         <>
           <Link className="m-cta-offer bn" href="/pricing" tabIndex={tab}>
-            <span className="m-cta-price">মাত্র <b>৳১৪৯</b>/মাস</span>
+            <span className="m-cta-price">মাত্র <b>৳২৪৯</b>/মাস</span>
             <span className="m-cta-perks"><i aria-hidden="true" />ফ্রি ওয়েবসাইট সহ</span>
           </Link>
           <Link className="m-cta-main bn" href="/signup" tabIndex={tab}>আজই শুরু করুন<span aria-hidden="true">→</span></Link>

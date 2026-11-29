@@ -21,6 +21,8 @@ export const start = () => {
   if (!db.plans || db.plans.free || !db.plans.starter) db.plans = Dash.PLANS();
   // Custom Website (one payment, made by the team) sits with the other plans
   if (!db.plans.custom) db.plans.custom = Dash.CUSTOM_PLAN();
+  // Starter went from ৳149 to ৳249: a browser still showing the old price gets the new one
+  if (db.plans.starter.price === 149) db.plans.starter.price = 249;
   // Older versions filled this browser with sample users, invoices and activity: clear them once
   if (db.v !== DATA_VERSION) {
     Object.assign(db, { v: DATA_VERSION, users: [], payments: [], activity: [] });
@@ -210,36 +212,23 @@ export const start = () => {
       <div class="ix-foot">${icon("info")}<span><b>Didn't finish</b> is saved from the last step of the sign-up page as people type. Anyone who finishes shows up once, as a new account.</span></div>`;
   };
 
-  // ---------- Custom Website: orders and call bookings from /custom-website ----------
-  const CW_STATUS = { new: ["New", "yellow"], contacted: ["Contacted", "blue"], confirmed: ["Confirmed", "purple"], paid: ["Paid · customer", "green"], cancelled: ["Cancelled", "gray"] };
-  const CW_TYPES = { ecommerce: "E-commerce store", business: "Business website", landing: "Landing page", portfolio: "Portfolio", other: "Something else" };
-  const CW_VIA = { whatsapp: "WhatsApp call", phone: "Phone call", meet: "Google Meet" };
-  const CW_SLOTS = ["10:00", "11:00", "12:00", "15:00", "16:00", "17:00", "20:00", "21:00"];
-  const slotText = (t) => { const [h, m] = String(t || "").split(":").map(Number); return Number.isNaN(h) ? "" : `${((h + 11) % 12) + 1}:${String(m || 0).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`; };
-  const callDay = (d) => new Date(d + "T00:00:00").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
-  const dhakaToday = () => new Date(Date.now() + 6 * 3600e3).toISOString().slice(0, 10);
-  const cwWa = (r) => `https://wa.me/${waNumber(r.phone)}?text=${encodeURIComponent(r.kind === "booking"
-    ? `Assalamu Alaikum ${r.name}! Shopilier theke bolchi. Apnar Custom Website call ${callDay(r.date)}, ${slotText(r.time)} e booked ache.`
-    : `Assalamu Alaikum ${r.name}! Shopilier theke bolchi. Apnar Custom Website order peyechi, details niye kotha bolte chai.`)}`;
+  // ---------- Custom Website: orders from the /custom-website form ----------
+  const CW_STATUS = { new: ["New", "yellow"], contacted: ["Contacted", "blue"], paid: ["Paid · customer", "green"], cancelled: ["Cancelled", "gray"] };
+  const cwWa = (r) => `https://wa.me/${waNumber(r.phone)}?text=${encodeURIComponent(`Assalamu Alaikum ${r.name}! Shopilier theke bolchi. Apnar Custom Website order peyechi, details niye kotha bolte chai.`)}`;
   const customBody = () => {
     if (!ix.custom) return '<div class="ix-loading">Loading…</div>';
-    const all = ix.custom, today = dhakaToday();
-    const upcoming = all.filter((r) => r.kind === "booking" && r.status !== "cancelled" && r.status !== "paid" && r.date >= today).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
-    const filters = [["all", "All", all.length], ["new", "New", all.filter((r) => r.status === "new").length], ["order", "Orders", all.filter((r) => r.kind === "order").length],
-      ["booking", "Calls", all.filter((r) => r.kind === "booking").length], ["paid", "Customers", all.filter((r) => r.status === "paid").length], ["cancelled", "Cancelled", all.filter((r) => r.status === "cancelled").length]];
+    const all = ix.custom, count = (st) => all.filter((r) => r.status === st).length;
+    const filters = [["all", "All", all.length], ["new", "New", count("new")], ["contacted", "Contacted", count("contacted")], ["paid", "Customers", count("paid")], ["cancelled", "Cancelled", count("cancelled")]];
     const show = filters.some(([k]) => k === ix.cwTab) ? ix.cwTab : "all";
     const q = ix.cwSearch.toLowerCase();
-    const list = all.filter((r) => show === "all" || (show === "order" || show === "booking" ? r.kind === show : r.status === show))
-      .filter((r) => !q || (r.name + r.business + r.phone + r.email + r.details + r.reference).toLowerCase().includes(q));
+    const list = all.filter((r) => show === "all" || r.status === show)
+      .filter((r) => !q || (r.name + r.business + r.phone + r.email + r.details).toLowerCase().includes(q));
     const tagOf = (r) => { const [l, c] = CW_STATUS[r.status] || CW_STATUS.new; return `<span class="tag dot ${c}">${l}</span>`; };
-    const what = (r) => r.kind === "booking"
-      ? `<span class="cw-kind call">${icon("calendar")}Call</span><span class="ix-d">${esc(callDay(r.date))}, ${esc(slotText(r.time))}</span><span class="sub">${esc(CW_VIA[r.call_via] || "Call")}${r.date < today ? " · past" : r.date === today ? " · today" : ""}</span>`
-      : `<span class="cw-kind order">${icon("cart")}Order</span><span class="ix-d">${esc(CW_TYPES[r.website_type] || "Website")}</span>${r.reference ? `<span class="sub">Likes: ${esc(cut(r.reference, 40))}</span>` : ""}`;
     const row = (r) => `<tr>
       <td><span class="t-title">${avatar(r.business || r.name)}<span>${esc(r.name)}<span class="sub">${esc(r.business || "No business name")}</span></span></span></td>
       <td><a class="ix-contact" href="tel:${esc(r.phone)}">${esc(r.phone)}</a>${r.email ? `<span class="sub"><a class="ix-contact" href="mailto:${esc(r.email)}">${esc(r.email)}</a></span>` : ""}</td>
-      <td>${what(r)}</td>
-      <td>${tagOf(r)}${r.details ? `<span class="sub ix-note" title="${esc(r.details)}">${esc(cut(r.details, 46))}</span>` : ""}${r.note ? `<span class="sub ix-note" title="${esc(r.note)}">${icon("edit")}${esc(cut(r.note, 40))}</span>` : ""}</td>
+      <td>${r.details ? `<span class="ix-d cw-msg" title="${esc(r.details)}">${esc(cut(r.details, 70))}</span>` : '<span class="muted">—</span>'}${r.note ? `<span class="sub ix-note" title="${esc(r.note)}">${icon("edit")}${esc(cut(r.note, 40))}</span>` : ""}</td>
+      <td>${tagOf(r)}</td>
       <td class="muted">${ago(r.created_at)}<span class="sub">${when(r.created_at)}</span></td>
       <td class="t-actions"><div class="ix-acts">
         ${waNumber(r.phone) ? `<a class="icon-btn ix-wa" href="${cwWa(r)}" target="_blank" rel="noopener" title="Message on WhatsApp" aria-label="WhatsApp ${esc(r.name)}">${icon("chat")}</a>` : ""}
@@ -248,22 +237,19 @@ export const start = () => {
         <button class="icon-btn danger" data-action="cw-delete" data-id="${r.id}" title="Remove" aria-label="Remove ${esc(r.name)}">${icon("trash")}</button>
       </div></td></tr>`;
     const body = !all.length
-      ? emptyState("globe", "No orders or calls yet", "Orders and free call bookings from the Custom Website page show up here, newest first.",
+      ? emptyState("globe", "No orders yet", "Orders from the Custom Website page's form show up here, newest first.",
         '<a class="btn btn-sm" href="/custom-website" target="_blank" rel="noopener">' + icon("external") + "See the Custom Website page</a>")
-      : !list.length ? emptyState("search", "Nothing here", q ? "No one matches your search." : "Nothing of this kind yet.")
-      : `<div class="table-wrap"><table class="table ix-table" style="min-width:1080px">
-          <thead><tr><th>Person</th><th>Contact</th><th>Request</th><th>Status</th><th>Received</th><th class="t-actions"></th></tr></thead>
+      : !list.length ? emptyState("search", "Nothing here", q ? "No one matches your search." : "Nothing with this status yet.")
+      : `<div class="table-wrap"><table class="table ix-table" style="min-width:980px">
+          <thead><tr><th>Person</th><th>Contact</th><th>Message</th><th>Status</th><th>Received</th><th class="t-actions"></th></tr></thead>
           <tbody>${list.map(row).join("")}</tbody></table></div>`;
-    const sold = all.filter((r) => r.status === "paid").length;
+    const sold = count("paid");
     return `<div class="ix-metrics">
-        ${metric("New", all.filter((r) => r.status === "new").length, "Waiting for you to reply", "amber")}
-        ${metric("Upcoming calls", upcoming.length, upcoming[0] ? `Next: ${callDay(upcoming[0].date)}, ${slotText(upcoming[0].time)}` : "No calls booked", "blue")}
-        ${metric("Orders", all.filter((r) => r.kind === "order").length, "From the order form", "gray")}
+        ${metric("New", count("new"), "Waiting for you to reply", "amber")}
+        ${metric("Contacted", count("contacted"), "You reached out", "blue")}
         ${metric("Customers", sold, `${taka(sold * (db.plans.custom?.price || 9070))} sold`, "green")}
+        ${metric("All orders", all.length, "From the order form", "gray")}
       </div>
-      ${upcoming.length ? `<div class="cw-upcoming">${upcoming.slice(0, 4).map((r) => `<button type="button" class="cw-up" data-action="cw-edit" data-id="${r.id}">
-          <span class="cw-up-date"><b>${new Date(r.date + "T00:00:00").getDate()}</b>${new Date(r.date + "T00:00:00").toLocaleDateString("en-GB", { month: "short" })}</span>
-          <span class="cw-up-t"><b>${esc(r.name)}</b><small>${r.date === today ? "Today" : esc(callDay(r.date))} · ${esc(slotText(r.time))} · ${esc(CW_VIA[r.call_via] || "Call")}</small></span>${tagOf(r)}</button>`).join("")}</div>` : ""}
       <div class="ix-toolbar">${chips(filters, show, "cw-tab")}${searchBox("cw-search", ix.cwSearch, "Search name, mobile, business")}</div>
       ${body}
       <div class="ix-foot">${icon("info")}<span>When someone pays, mark them <b>Paid · customer</b>, then put their account on <b>Custom Website</b> in <b>Users → Edit details</b>. Their website design is then locked in their dashboard (protected by the developer).</span></div>`;
@@ -633,10 +619,10 @@ export const start = () => {
     },
 
 
-    // Custom Website: orders and free call bookings from /custom-website
+    // Custom Website: orders from the /custom-website form
     custom: {
       title: "Custom website",
-      render: () => `${head("Custom website", "Orders and free call bookings from the Custom Website page (৳9,070). Reply on WhatsApp, then update the status.",
+      render: () => `${head("Custom website", "Orders from the Custom Website page (৳9,070). Reply on WhatsApp, then update the status.",
           `<a class="btn" href="/custom-website" target="_blank" rel="noopener">${icon("external")}Open the page</a>`)}
           <div class="card ix-panel">${customBody()}</div>
         </div>`,
@@ -1005,21 +991,17 @@ export const start = () => {
     "cw-edit": (el) => {
       const r = (ix.custom || []).find((x) => x.id === el.dataset.id);
       if (!r) return;
-      const booking = r.kind === "booking";
       dialog({
         title: r.name, submit: "Save",
-        body: `<p class="muted small" style="margin-bottom:12px">${booking ? "Free call" : "Custom Website order"} · ${esc(r.phone)}${r.email ? ` · ${esc(r.email)}` : ""} · received ${day(r.created_at)}</p>
+        body: `<p class="muted small" style="margin-bottom:12px">${esc(r.phone)}${r.business ? ` · ${esc(r.business)}` : ""} · received ${day(r.created_at)}</p>
           ${r.details ? `<div class="cw-detail">${esc(r.details)}</div>` : ""}
-          ${!booking && (r.website_type || r.reference) ? `<p class="small" style="margin:-4px 0 14px">${esc(CW_TYPES[r.website_type] || "")}${r.reference ? ` · likes <b>${esc(r.reference)}</b>` : ""}</p>` : ""}
           <div class="field"><label for="cw-status">Status</label><select class="select" id="cw-status" name="status">${Object.entries(CW_STATUS).map(([k, [lab]]) => `<option value="${k}"${r.status === k ? " selected" : ""}>${lab}</option>`).join("")}</select></div>
-          ${booking ? `<div class="row"><div class="field"><label for="cw-date">Call day</label><input class="input" type="date" id="cw-date" name="date" value="${esc(r.date)}"></div>
-            <div class="field"><label for="cw-time">Time (Bangladesh)</label><select class="select" id="cw-time" name="time">${CW_SLOTS.map((t) => `<option value="${t}"${r.time === t ? " selected" : ""}>${slotText(t)}</option>`).join("")}</select></div></div>` : ""}
           <div class="field"><label for="cw-note">Note</label><textarea class="textarea" id="cw-note" name="note" rows="4" maxlength="1000" placeholder="e.g. Wants a dark theme, sent bKash number">${esc(r.note || "")}</textarea></div>`,
         onSubmit: (v, close, form) => {
           const btn = form.querySelector("[type=submit]"); btn.disabled = true;
-          sendJson(`/master-admin/api/custom-requests/${encodeURIComponent(r.id)}`, "PATCH", booking ? { status: v.status, note: v.note, date: v.date, time: v.time } : { status: v.status, note: v.note })
+          sendJson(`/master-admin/api/custom-requests/${encodeURIComponent(r.id)}`, "PATCH", { status: v.status, note: v.note })
             .then((data) => {
-              if (r.status !== data.request.status) log(`Custom Website: ${r.name} is now ${CW_STATUS[data.request.status][0]}`);
+              if (r.status !== data.request.status) log(`Custom Website: ${r.name} is now ${(CW_STATUS[data.request.status] || [data.request.status])[0]}`);
               Object.assign(r, data.request); customBadge(); persist(); close(); go(); toast("Saved");
             })
             .catch((err) => { btn.disabled = false; toast(err.message); });
@@ -1029,7 +1011,7 @@ export const start = () => {
     },
     "cw-delete": async (el) => {
       const r = (ix.custom || []).find((x) => x.id === el.dataset.id);
-      if (!r || !(await confirm("Remove this request?", `${r.name}'s ${r.kind === "booking" ? "call booking" : "order"} will be removed. A booked time becomes free again.`, "Remove"))) return;
+      if (!r || !(await confirm("Remove this request?", `${r.name}'s order will be removed.`, "Remove"))) return;
       try {
         await sendJson(`/master-admin/api/custom-requests/${encodeURIComponent(r.id)}`, "DELETE");
         ix.custom = ix.custom.filter((x) => x !== r); customBadge(); go(); toast("Removed");
@@ -1180,6 +1162,6 @@ export const start = () => {
   loadUsers();
   // The Sign-up leads count in the sidebar
   if (!location.hash.startsWith("#/people")) loadLeads();
-  // New Custom Website orders and calls, for the sidebar count
+  // New Custom Website orders, for the sidebar count
   if (!location.hash.startsWith("#/custom")) loadCustom();
 };

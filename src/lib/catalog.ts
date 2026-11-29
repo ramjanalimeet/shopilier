@@ -7,7 +7,7 @@ export type Plan = { id: PlanId; name: string; price: number; blurb: string; fea
 
 // Prices per month in Taka. Every plan comes with a free sub-domain, a custom domain and support.
 export const PLANS: Plan[] = [
-  { id: "starter", name: "Starter", price: 149, blurb: "For getting started online", features: ["10 page website", "10 products", "2 staff accounts", "Free sub-domain"] },
+  { id: "starter", name: "Starter", price: 249, blurb: "For getting started online", features: ["10 page website", "10 products", "2 staff accounts", "Free sub-domain"] },
   { id: "business", name: "Business", price: 549, blurb: "For growing businesses", features: ["Unlimited pages", "100+ products", "10+ staff accounts", "Free sub-domain"] },
   { id: "pro", name: "Pro", price: 2499, blurb: "Everything unlimited", features: ["Unlimited pages", "Unlimited products", "Unlimited staff", "Free sub-domain"] },
 ];
